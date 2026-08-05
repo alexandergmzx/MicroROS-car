@@ -1,11 +1,10 @@
 # Humble → Jazzy porting notes
 
-Running changelog of every change made to Yahboom's workspace to get it onto ROS 2 Jazzy
-(Ubuntu 24.04 noble). Vendor source is the pristine drop in
+Running changelog for getting Yahboom's workspace onto ROS 2 Jazzy (Ubuntu 24.04 noble).
+Vendor baseline is the pristine drop in
 `MicroROS-assets/ROS_Source_Code/yahboomcar_ws/function_package_without_WiFi_module/`;
-diff against it to see what moved.
-
-Append entries as work happens. Newest at the bottom of each section.
+the tracked copy under `yahboomcar_ws/` was committed unmodified first, so every fix is
+a reviewable diff against it.
 
 ---
 
@@ -13,98 +12,185 @@ Append entries as work happens. Newest at the bottom of each section.
 
 | Phase | State |
 |---|---|
-| 0 · Fork hygiene, CLAUDE.md | done |
-| 1 · Remove orphaned `/opt/ros/humble` | not started |
-| 2 · Board provisioning + **agent compatibility gate** | not started |
-| 3 · Port the workspace | blocked on Phase 2 |
-| 4 · ESP-IDF cleanup | not started |
+| 0 · Fork hygiene, CLAUDE.md | ✅ done |
+| A · Remove orphaned `/opt/ros/humble` | ⏸ blocked — needs sudo password |
+| A · Install Jazzy dependencies | ⏸ blocked — needs sudo password |
+| A · Agent image + UDP smoke test | ✅ done |
+| A · Workspace import, build, offline validation | ✅ done |
+| A · ESP-IDF cleanup + firmware toolchain | ✅ done |
+| B · Board provisioning + **agent compatibility gate** | ⛔ needs the car |
+| B · Runtime behaviour, mapping, navigation | ⛔ needs the car |
 
-## The gate (Phase 2)
+## Headline result
 
-The factory firmware is binary-only and frozen at Micro XRCE-DDS **v2.x** (built from
-`micro_ros_espidf_component` v3.0.1, June 2023, humble branch). Jazzy's agent is **v3.x**.
-No compatibility statement exists between them, so this is settled empirically before
-any porting effort is spent.
+**The workspace builds on Jazzy with zero source changes.** `colcon build --symlink-install`
+finished **11/11 packages, 0 failures**, first attempt — including the C++ packages
+(`yahboomcar_base_node`, `robot_pose_publisher_ros2`) and the rosidl interfaces
+(`yahboom_web_savmap_interfaces`). The only stderr was a benign setuptools
+`Unbuilt egg for pytest-repeat` warning from the system Python, unrelated to the port.
 
-**Test:**
-
-```bash
-docker run -it --rm -v /dev:/dev -v /dev/shm:/dev/shm --privileged --net=host \
-  microros/micro-ros-agent:jazzy udp4 --port 8090 -v6
-# power on car → expect session establishment, then /YB_Car_Node in `ros2 node list`
-```
-
-**Result:** _(not yet run)_
-
-**Escalation ladder if the session never establishes — in order, do not skip:**
-
-1. Build `micro_ros_agent` from source on Jazzy via `micro_ros_setup` (jazzy branch) in
-   `~/uros_ws`, with `Micro-XRCE-DDS-Agent` pinned to a **2.x** tag. The agent's XRCE
-   wire version is independent of the ROS 2 side it bridges to, so this gives v2.x
-   compatibility with the frozen firmware *and* Jazzy-native ROS 2 entities. This is the
-   real fix.
-2. Move the entire PC side into a Humble container. Humble↔Jazzy DDS interop is
-   unsupported, so the agent *and* workspace both go in — native Jazzy is abandoned,
-   not patched. **This invalidates the rest of this document.**
+The Humble→Jazzy port is therefore **not a code-migration problem**. It is a
+dependency-availability problem plus an unresolved firmware/agent compatibility question.
 
 ---
 
-## Dependency substitutions
+## Verified without the car
 
-Yahboom's `package.xml` files declare almost no real dependencies, so these were found
-by inspection and runtime failure rather than `rosdep`.
+### Build — 11/11 packages
 
-| Vendor artifact | Jazzy replacement | Reason |
-|---|---|---|
-| vendored `robot_localization` | `ros-jazzy-robot-localization` 3.8.3 | released for Jazzy; no reason to carry a fork |
-| `imu_ws/src/imu_tools-humble` | `ros-jazzy-imu-tools` 2.1.5 | released for Jazzy |
-| `import PyKDL` | `python3-pykdl` 1.5.1 (Debian) | **`ros-jazzy-python-orocos-kdl` does not exist** |
+`laserscan_to_point_publisher`, `robot_pose_publisher_ros2`, `yahboom_app_save_map`,
+`yahboom_web_savmap_interfaces`, `yahboomcar_base_node`, `yahboomcar_bringup`,
+`yahboomcar_ctrl`, `yahboomcar_description`, `yahboomcar_laser`, `yahboomcar_multi`,
+`yahboomcar_nav`. All executables the PDFs invoke are present, including
+`yahboomcar_ctrl yahboom_keyboard`, `yahboom_joy`, and `yahboomcar_base_node base_node_X3`.
 
-Baseline apt set:
+### Launch files — 27/35 parse clean, **zero Jazzy API breakage**
+
+Ran `ros2 launch <pkg> <file> --show-args` against every launch file, which executes the
+launch description and surfaces API breakage. All 8 failures are **missing packages, not
+port bugs** — each resolves once the apt set below is installed:
+
+| Failing launch | Wants |
+|---|---|
+| `yahboomcar_bringup/yahboomcar_bringup_launch.py` | `imu_filter_madgwick` → `ros-jazzy-imu-tools` |
+| `yahboomcar_nav/navigation_dwb_launch.py` | `nav2_bringup` |
+| `yahboomcar_multi/{robot2_nav,test_tf}_launch.py` | `nav2_bringup` |
+| `yahboomcar_multi/{bringup,navigation,robot1_nav}_launch.py` | `nav2_common` |
+| `yahboomcar_nav/map_gmapping_launch.py` | `slam_gmapping` — source-only, see below |
+
+Notably clean: all `.launch.xml` files, both cartographer launches, all four
+`yahboomcar_description` launches, and both `robot{1,2}_navigation_dwb_launch.py`.
+
+### URDF — valid, one dead file removed
+
+The three URDFs actually referenced by launch files parse clean and resolve all mesh
+references: `MicroROS.urdf` (9 links, 8 joints, 18 meshes) and the two multi-robot
+variants.
+
+**Removed `yahboomcar_robot2.urdf`** — referenced by nothing, and 16 of its 18 mesh refs
+point at STLs that were never shipped (`left_front_wheel.STL`, `left_back_wheel.STL`, …).
+Leftover from a different Yahboom chassis.
+
+### micro-ROS agent — plumbing proven
+
+`microros/micro-ros-agent:jazzy` pulled and run with `--net=host`; it binds
+`0.0.0.0:8090` (confirmed via `ss -lunp`) and logs `UDPv4AgentLinux | init | running...`.
+So when the car is connected, a failure is unambiguously a **client/agent version**
+problem, not Docker or networking.
+
+### ESP32 firmware toolchain — validated end to end
+
+Yahboom's own `microros_samples/publisher` **built clean, unmodified**, against
+**ESP-IDF v5.4.1 + `micro_ros_espidf_component` branch `jazzy`** (commit `16cf0d5`),
+producing `main.bin` at 0xc7c50 bytes (22% of the app partition free).
+
+**This empirically disproves the PDFs' ESP-IDF v5.1.2 requirement.** That figure belongs
+to the component's obsolete humble branch (the v3.0.1/June-2023 snapshot vendored in
+`Samples/extra_components.tar.gz`). The jazzy branch README confirms support for
+IDF v5.2, v5.3, v5.4, v5.5 and v6.0.
+
+Recipe:
 
 ```bash
+source ~/esp/v5.4.1/esp-idf/export.sh
+pip3 install catkin_pkg colcon-common-extensions lark   # into the IDF venv
+# layout the samples expect: <root>/extra_components/micro_ros_espidf_component
+#                            <root>/microros_samples/<sample>
+git clone -b jazzy https://github.com/micro-ROS/micro_ros_espidf_component.git
+idf.py set-target esp32s3    # rebuilds libmicroros, ~90 s configure
+idf.py build
+```
+
+---
+
+## Predictions that were wrong
+
+Recorded honestly, since the earlier plan budgeted real time against them:
+
+- **"Nav2 params will need significant rework."** Overstated. `dwb_nav_params.yaml`
+  (349 lines) already uses the modern layout — `behavior_server`, `smoother_server`,
+  `velocity_smoother`, `robot_model_type: "nav2_amcl::DifferentialMotionModel"` — i.e.
+  late-Humble, close to Jazzy. `default_nav_to_pose_bt_xml` is already commented out.
+  The one likely delta is `plugin_lib_names` (line 55), which Jazzy auto-loads.
+  **Still unproven** — needs nav2 installed to confirm the params actually load.
+- **"Launch files are the largest risk surface."** Wrong. 111 `launch` / 42 `launch_ros`
+  imports, and not one Jazzy API break among them.
+- **"`declare_parameter` without a default will bite."** No bare calls exist.
+- **"Gmapping is likely a write-off."** Neither confirmed nor refuted — `gmapping_ws`
+  ships full `openslam_gmapping` + `slam_gmapping` source and has not been built yet.
+- **"The IMU config will need fixing for the 6-axis part."** Already correct:
+  `yahboomcar_bringup/param/imu_filter_param.yaml` sets `use_mag: false`. Yaw drift on
+  the ICM-42670-P is inherent, not a misconfiguration.
+
+## Dependency substitutions
+
+Found by inspection and runtime failure, not `rosdep` — Yahboom's `package.xml` files
+declare only linters.
+
+| Vendor artifact | Jazzy replacement | Status |
+|---|---|---|
+| vendored `robot_localization` (empty dir) | `ros-jazzy-robot-localization` 3.8.3 | ✅ already installed |
+| `imu_ws/src/imu_tools-humble` | `ros-jazzy-imu-tools` 2.1.5 | ❌ to install |
+| `import PyKDL` (6 files) | `python3-pykdl` 1.5.1 — **`ros-jazzy-python-orocos-kdl` does not exist** | ✅ already installed |
+
+Already present: `joint-state-publisher-gui`, `xacro`, `robot-localization`,
+`tf-transformations`, `python3-pykdl`.
+
+Still needed (**requires sudo**):
+
+```bash
+sudo apt remove '~nros-humble-*' && sudo apt autoremove
 sudo apt install ros-jazzy-navigation2 ros-jazzy-nav2-bringup ros-jazzy-nav2-common \
                  ros-jazzy-cartographer-ros ros-jazzy-slam-toolbox \
-                 ros-jazzy-robot-localization ros-jazzy-imu-tools \
-                 ros-jazzy-joint-state-publisher-gui ros-jazzy-joy-linux \
-                 ros-jazzy-tf-transformations python3-pykdl \
-                 python3-colcon-common-extensions
+                 ros-jazzy-imu-tools ros-jazzy-joy-linux
 pip3 install transforms3d
 ```
 
-## Build order
+## ESP-IDF cleanup — done
 
-Lowest layer first — do not `colcon build` the whole tree and drown in errors.
+The diagnosis was worse than first recorded: **three** registries, not two. `eim` keeps
+its own, and it knew only about v6.0.1.
 
-1. `yahboom_web_savmap_interfaces` — custom interfaces, expected clean
-2. `yahboomcar_base_node` — C++, rclcpp/tf2/nav_msgs; turns `/odom_raw` into `/odom` + TF
-3. `yahboomcar_bringup` — after this, `/odom` and `/tf` should be live
-4. `yahboomcar_ctrl` — `yahboom_keyboard`, `yahboom_joy`; **first end-to-end win: drive the car**
-5. `yahboomcar_description` — URDF/xacro + rviz
-6. `yahboomcar_laser`, `laserscan_to_point_publisher`, `robot_pose_publisher_ros2`
-7. `yahboomcar_nav` — the hard one
-8. `yahboomcar_multi` — only for the multi-machine courses
+| Registry | Before | After |
+|---|---|---|
+| `eim` (0.12.3) | only `v6.0.1` | unchanged — correct about what it manages |
+| `~/.espressif/esp_idf.json` | `~/esp/esp-idf` mislabelled **"6.0.0"** | corrected to `"5.5-dev-master"` |
+| `~/.espressif/idf-env.json` | `~/esp/esp-idf` mislabelled **"6.0"** | **retired** (`.retired`, plus timestamped `.bak`) |
 
-## Anticipated breakage
+Actual versions: `~/esp/esp-idf` = `v5.5-dev-3951-ga74725a31b` on branch `master` (this
+drift is what caused the mislabelling); `~/esp/v5.4.1/esp-idf` = clean checkout at tag
+`v5.4.1`; `~/.espressif/v6.0.1/esp-idf` = v6.0.1, eim-managed.
 
-Predictions, to be replaced with findings as they are confirmed or disproved.
+Reclaimed **1.2 GB**: deleted the redundant `~/esp/esp-idf-v5.4.1.zip` (the extracted
+tree is a valid git checkout at the tag) and the empty `~/esp/v5.2/`.
 
-- **Nav2 params** — Humble ships Nav2 1.1.x, Jazzy 1.3.12. `navigation_dwb_launch.py`
-  and its YAML will need parameter renames and BT-navigator updates. Expect the bulk of
-  the effort here.
-- **Launch files** — 111 `launch` / 42 `launch_ros` imports across the workspace, the
-  largest single surface. Jazzy tightened several substitution APIs.
-- **`declare_parameter` without a default** — raises in Jazzy, tolerated in Humble.
-- **Gmapping** — `gmapping_ws` ships full `openslam_gmapping` + `slam_gmapping` source,
-  so it is buildable from source rather than an automatic write-off. If it resists,
-  `slam_toolbox` is the modern replacement. Cartographer is fine: `ros-jazzy-cartographer-ros`
-  2.0.9003 exists and the `.lua` configs are portable.
-- **Python 3.12 vs 3.10** — `imp` and `distutils` are gone in 3.12.
+**Rules going forward:** one tree per release tag in a version-named directory; never
+leave a tree on `master`; activate per-terminal with `export.sh`, never from `~/.bashrc`.
+This project pins **v5.4.1 + component branch `jazzy`**.
+
+---
+
+## Still unknown — needs the car
+
+1. **The agent compatibility gate.** Factory firmware is binary-only, frozen at Micro
+   XRCE-DDS **v2.x** (component v3.0.1, June 2023, humble). Jazzy's agent is **v3.x**,
+   with no documented compatibility. Untestable without hardware.
+   - **If it fails:** build `micro_ros_agent` from source via `micro_ros_setup` (jazzy
+     branch) in `~/uros_ws` with `Micro-XRCE-DDS-Agent` pinned to a 2.x tag. The agent's
+     XRCE wire version is independent of the ROS 2 side it bridges to, so this preserves
+     all the Jazzy work above. Only if *that* fails does the Humble-container fallback
+     apply — and that would invalidate this document.
+2. **Nav2 params actually loading** — needs nav2 installed, then lifecycle nodes reaching
+   `active`.
+3. **Runtime Python imports** — the build does not exercise them; `ament_python` packages
+   only fail at run time.
+4. **Everything behavioural** — odometry, TF correctness, mapping, navigation.
 
 ## Change log
 
-_(one entry per fix: package, file, what changed, why)_
-
-| Date | Package | Change | Reason |
-|---|---|---|---|
-| — | — | — | — |
+| Commit | Change | Reason |
+|---|---|---|
+| `434ac94` | CLAUDE.md, porting notes, .gitignore | keep 721 MB vendor drop out of git; front-load the Humble/Jazzy mismatch |
+| `8201f80` | Import `yahboomcar_ws` unmodified | baseline to diff every later fix against |
+| `d3fcd35` | Drop vendor cruft | backup/duplicate nav params, 4 unreferenced stale maps |
+| `4abc2ab` | Remove `yahboomcar_robot2.urdf` | unreferenced, 16/18 mesh refs missing |

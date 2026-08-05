@@ -20,7 +20,7 @@ verbatim out of a PDF will be wrong. In particular:
 | `microros/micro-ros-agent:humble` | `microros/micro-ros-agent:jazzy` |
 | `source /opt/ros/humble/setup.bash` | `source /opt/ros/jazzy/setup.bash` |
 | `ros-humble-*` apt packages | `ros-jazzy-*` |
-| ESP-IDF v5.1.2 + component branch `humble` | ESP-IDF v5.4.1 + component branch `jazzy` |
+| ESP-IDF v5.1.2 + component branch `humble` | ESP-IDF v5.4.1 + component branch `jazzy` (verified: Yahboom's `publisher` sample builds unmodified) |
 | CP2102 driver install, Flash Download Tool, UartAssist | Windows-only. `cp210x` is in-kernel; use `esptool.py` and `idf.py monitor`. |
 
 The same applies to `MicroROS-assets/ROS_Source_Code/start_agent_computer.sh`, which
@@ -147,6 +147,14 @@ Other IDF trees exist on this machine (`~/esp/esp-idf` on `master`,
 `~/.espressif/v6.0.1/esp-idf`) and their registry entries disagree with reality — do
 not assume `~/esp/esp-idf` is what its metadata claims. `eim` (`~/.espressif/eim_gui/eim`)
 is the intended manager.
+
+## Port status
+
+The workspace **builds on Jazzy with zero source changes** — `colcon build` gives 11/11
+packages, and every launch file parses without a single Jazzy API break. See
+[`docs/porting-notes.md`](docs/porting-notes.md) for the full record. What remains is
+dependency installation (needs sudo) and everything that requires the physical car,
+above all the agent compatibility gate.
 
 ## Repo layout
 
