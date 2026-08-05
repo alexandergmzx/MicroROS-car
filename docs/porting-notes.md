@@ -19,8 +19,8 @@ a reviewable diff against it.
 | A · Workspace import, build, offline validation | ✅ done |
 | A · ESP-IDF cleanup + firmware toolchain | ✅ done |
 | B · **Agent compatibility gate** | ✅ **PASSED** (over serial) |
-| B · Board provisioning for WiFi-UDP | ⏸ needs WiFi credentials + IP choice |
-| B · Runtime behaviour, mapping, navigation | ⏸ blocked on deps + provisioning |
+| B · Board provisioning for WiFi-UDP | ⏸ needs WiFi SSID + password (agent IP chosen: **192.168.1.123**, `wlp5s0`) |
+| B · Runtime behaviour, mapping, navigation | ⏸ blocked on provisioning |
 
 ## ✅ The agent compatibility gate: PASSED
 
@@ -50,7 +50,8 @@ version question that was the risk — so neither fallback (source-built agent w
 pinned 2.x XRCE layer, nor the Humble container) is needed.
 
 `/imu` orientation reads identity `(0,0,0,1)`: expected, since the firmware publishes raw
-IMU only. Fused orientation comes from `imu_filter_madgwick`, still to be installed.
+IMU only. Fused orientation comes from `imu_filter_madgwick` (now installed), which the
+bringup launch starts.
 
 ### Board as received — factory defaults
 
@@ -97,11 +98,14 @@ and read into a member that is never tested, so `sendTransform` is unconditional
 
 ## Headline result
 
-**The workspace builds on Jazzy with zero source changes.** `colcon build --symlink-install`
-finished **11/11 packages, 0 failures**, first attempt — including the C++ packages
-(`yahboomcar_base_node`, `robot_pose_publisher_ros2`) and the rosidl interfaces
-(`yahboom_web_savmap_interfaces`). The only stderr was a benign setuptools
-`Unbuilt egg for pytest-repeat` warning from the system Python, unrelated to the port.
+**Yahboom's 11 workspace packages build on Jazzy with zero source changes.**
+`colcon build --symlink-install` finished **11/11, 0 failures, first attempt** — including
+the C++ packages (`yahboomcar_base_node`, `robot_pose_publisher_ros2`) and the rosidl
+interfaces (`yahboom_web_savmap_interfaces`). The only stderr was a benign setuptools
+`Unbuilt egg for pytest-repeat` warning, unrelated to the port.
+
+The **one** genuine source change in the entire port is in the third-party
+`slam_gmapping`: 7 include lines from `.h` to `.hpp`. Total: **13/13 packages**.
 
 The Humble→Jazzy port is therefore **not a code-migration problem** — and with the
 compatibility gate now passed, what remains is purely dependency installation and board
