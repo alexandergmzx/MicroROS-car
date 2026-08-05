@@ -82,8 +82,9 @@ finished **11/11 packages, 0 failures**, first attempt — including the C++ pac
 (`yahboom_web_savmap_interfaces`). The only stderr was a benign setuptools
 `Unbuilt egg for pytest-repeat` warning from the system Python, unrelated to the port.
 
-The Humble→Jazzy port is therefore **not a code-migration problem**. It is a
-dependency-availability problem plus an unresolved firmware/agent compatibility question.
+The Humble→Jazzy port is therefore **not a code-migration problem** — and with the
+compatibility gate now passed, what remains is purely dependency installation and board
+provisioning.
 
 ---
 
