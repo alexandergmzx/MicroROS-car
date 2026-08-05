@@ -1,0 +1,29 @@
+# Vendor asset drop — 721 MB, re-downloadable from the Drive link.
+# Not committed: too large, and not ours to redistribute.
+# The README documenting what goes here IS tracked.
+MicroROS-assets/*
+!MicroROS-assets/README.md
+
+# colcon
+build/
+install/
+log/
+
+# ESP-IDF
+sdkconfig.old
+managed_components/
+dependencies.lock
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Unrelated personal tooling that lives here but isn't project material
+claude-code-setup.sh
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db

@@ -1,0 +1,163 @@
+# CLAUDE.md
+
+Yahboom ESP32 MicroROS robot car — course material plus a port of the vendor ROS 2
+workspace from **Humble to Jazzy**.
+
+## Read this first
+
+This repo is a fork of [YahboomTechnology/Mirco-Ros-Car_VM](https://github.com/YahboomTechnology/Mirco-Ros-Car_VM),
+which contains **documentation only**: 162 course PDFs, no source code. All runnable
+material comes from a Google Drive bundle that lands in `MicroROS-assets/` (git-ignored;
+see [`MicroROS-assets/README.md`](MicroROS-assets/README.md) for what to fetch and where it goes).
+
+**⚠️ Every PDF in this repo targets ROS 2 Humble on Ubuntu 22.04. This machine runs
+Ubuntu 24.04 (noble) and ROS 2 Jazzy.** `ros-humble-desktop` has no apt candidate on
+noble — it is not installable, and there is no partial workaround. Commands copied
+verbatim out of a PDF will be wrong. In particular:
+
+| PDF says | Use instead |
+|---|---|
+| `microros/micro-ros-agent:humble` | `microros/micro-ros-agent:jazzy` |
+| `source /opt/ros/humble/setup.bash` | `source /opt/ros/jazzy/setup.bash` |
+| `ros-humble-*` apt packages | `ros-jazzy-*` |
+| ESP-IDF v5.1.2 + component branch `humble` | ESP-IDF v5.4.1 + component branch `jazzy` |
+| CP2102 driver install, Flash Download Tool, UartAssist | Windows-only. `cp210x` is in-kernel; use `esptool.py` and `idf.py monitor`. |
+
+The same applies to `MicroROS-assets/ROS_Source_Code/start_agent_computer.sh`, which
+hardcodes the humble agent.
+
+## Architecture
+
+```
+ESP32-S3 control board (on the car)              PC (this machine)
+  factory firmware = micro-ROS client
+  reads encoders, IMU, lidar        ──WiFi/UDP:8090──▶  micro-ROS agent (Docker)
+  drives motors, servos, buzzer                              │ DDS
+                                                             ▼
+                                                       yahboomcar_ws (ROS 2 Jazzy)
+```
+
+The board does all real-time work. The PC runs the ROS 2 graph. There is no
+Jetson/Raspberry Pi in this variant — that is what "VM/computer version" means in the
+PDFs, and it is why the board must be configured as `CAR_TYPE_COMPUTER`.
+
+## Firmware topic contract
+
+The board's interface, from `MicroROS-assets/Factory-Firmware/ROS node topic information.pdf`.
+This is the smoke test for any bring-up. **Note it publishes `/odom_raw`, not `/odom`** —
+`yahboomcar_base_node` is what turns that into `/odom` + TF.
+
+| Direction | Topic | Type | Rate |
+|---|---|---|---|
+| pub | `/odom_raw` | `nav_msgs/msg/Odometry` | 11 Hz |
+| pub | `/imu` | `sensor_msgs/msg/Imu` | 25 Hz |
+| pub | `/scan` | `sensor_msgs/msg/LaserScan` | 12 Hz |
+| pub | `/battery` | `std_msgs/msg/UInt16` — **divide by 10 for volts** | 1 Hz |
+| sub | `/cmd_vel` | `geometry_msgs/msg/Twist` | — |
+| sub | `/beep` | `std_msgs/msg/UInt16` — 0 off, 1 continuous, ≥10 = milliseconds | — |
+| sub | `/servo_s1` | `std_msgs/msg/Int32` — range −90..90 | — |
+| sub | `/servo_s2` | `std_msgs/msg/Int32` — range −90..20 (asymmetric) | — |
+
+Node name: `/YB_Car_Node`.
+
+## Hard constraints
+
+- **The factory firmware cannot be rebuilt.** Yahboom ships `.bin` only, no source.
+  Flashing any example project from `Samples/` overwrites it, and
+  `Factory-Firmware/microROS_Robot_V2.1.0.bin` is the only way back. Never flash the
+  board without that file to hand.
+- **The firmware is Humble-era and frozen**, built against
+  `micro_ros_espidf_component` v3.0.1 (June 2023) → Micro XRCE-DDS **v2.x** client.
+  Jazzy's agent is **v3.x** and eProsima documents no compatibility between them. If
+  the board will not establish a session with the `:jazzy` agent, the fix is to build
+  `micro_ros_agent` from source via `micro_ros_setup` (jazzy branch) with
+  `Micro-XRCE-DDS-Agent` pinned to a 2.x tag — the agent's wire version is independent
+  of the ROS 2 side it bridges to. See [`docs/porting-notes.md`](docs/porting-notes.md).
+- **Only one agent may run at a time.** Exit with Ctrl+C, never by closing the terminal,
+  or the container lingers and the next start fails:
+  `docker ps -a | grep micro-ros-agent` then `docker stop <id>`.
+- **`ROS_DOMAIN_ID` must match the board** (set via `config_robot.py`) or `ros2 node list`
+  silently returns nothing. Range 0–101.
+- **The IMU is 6-axis, not 9** — TDK InvenSense ICM-42670-P, gyro + accel, **no
+  magnetometer**. Run `imu_filter_madgwick` with `use_mag: false`. Absolute yaw drifts
+  with nothing to correct it; that is expected, not a bug to chase.
+- **Let the gyro settle.** Before any mapping run: car on the ground, powered on,
+  stationary for 5 s. Skip it and the rviz model spins or drifts while the car sits
+  still. (`09.Lidar course/Precautions for Radar Mapping and Navigation.txt`)
+- **This machine has two NICs on the same /24** (`enp6s0` 192.168.1.94, `wlp5s0`
+  192.168.1.123). Commit to one — its IP gets burned into the board — or expect ARP
+  flux and duplicate DDS multicast discovery.
+
+## `rosdep` is unreliable here
+
+Yahboom's `package.xml` files declare almost nothing real — most list only linters
+(`ament_copyright`, `ament_flake8`, `python3-pytest`) while the code imports `rclpy`,
+`tf2_ros`, `geometry_msgs`, `sensor_msgs`, `numpy`, `PyKDL`, `nav2_common`. Expect to
+discover dependencies from runtime `ImportError`, not from manifests. Known
+substitutions on Jazzy:
+
+- `PyKDL` → `python3-pykdl` (the Debian package). **`ros-jazzy-python-orocos-kdl` does not exist.**
+- vendored `robot_localization` → `ros-jazzy-robot-localization`
+- `imu_ws/src/imu_tools-humble` → `ros-jazzy-imu-tools`
+
+## Quickstart
+
+```bash
+# 1. Environment
+source /opt/ros/jazzy/setup.bash
+export ROS_DOMAIN_ID=20            # must match the board
+
+# 2. Agent (own terminal, leave running; Ctrl+C to stop)
+docker run -it --rm -v /dev:/dev -v /dev/shm:/dev/shm --privileged --net=host \
+  microros/micro-ros-agent:jazzy udp4 --port 8090 -v6
+
+# 3. Power on the car, then verify the link
+ros2 node list                     # expect /YB_Car_Node
+ros2 topic hz /scan                # expect ~12 Hz
+ros2 topic pub --once /beep std_msgs/msg/UInt16 "data: 300"   # audible round-trip
+
+# 4. Bring up the robot + drive it
+ros2 launch yahboomcar_bringup yahboomcar_bringup_launch.py
+ros2 run yahboomcar_ctrl yahboom_keyboard
+```
+
+Board provisioning (once, over USB-C to the port marked **Serial**, not `5V OUT`):
+edit `set_wifi_config` / `set_udp_config` / `set_ros_domain_id` in
+`MicroROS-assets/Factory-Firmware/config_robot.py`, tap reset, then run
+`python3 config_robot.py` **within the 5 s config window** — the LED flashes every
+300 ms while it is open. Reset again to load.
+
+LED status: 300 ms = config window · 1 s = connecting to agent · 50 ms = micro-ROS
+error · 2 fast blinks per 3 s = normal · 100 ms = low battery (car will not drive).
+
+## ESP-IDF
+
+Pinned to **v5.4.1** at `~/esp/v5.4.1/esp-idf`, with `micro_ros_espidf_component`
+branch **`jazzy`** (tested on IDF v5.2–v5.5 and v6.0). The v5.1.2 figure in
+`15.microROS control board development environment/` is obsolete — it belongs to the
+component's humble branch.
+
+Activate **per terminal only**, never from `~/.bashrc`:
+
+```bash
+source ~/esp/v5.4.1/esp-idf/export.sh
+```
+
+Other IDF trees exist on this machine (`~/esp/esp-idf` on `master`,
+`~/.espressif/v6.0.1/esp-idf`) and their registry entries disagree with reality — do
+not assume `~/esp/esp-idf` is what its metadata claims. `eim` (`~/.espressif/eim_gui/eim`)
+is the intended manager.
+
+## Repo layout
+
+```
+01.–17. *                     vendor course PDFs (upstream, unmodified)
+CLAUDE.md                     this file
+docs/porting-notes.md         running Humble→Jazzy changelog — the real output
+MicroROS-assets/              git-ignored vendor drop; see its README
+yahboomcar_ws/                the ported workspace (added in the port phase)
+```
+
+Work on the `jazzy-port` branch. Keep the vendor PDFs unmodified so upstream stays
+diffable, and record every port fix in `docs/porting-notes.md` as you go — that
+changelog is the part of this project worth keeping.
