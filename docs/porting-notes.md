@@ -18,8 +18,61 @@ a reviewable diff against it.
 | A · Agent image + UDP smoke test | ✅ done |
 | A · Workspace import, build, offline validation | ✅ done |
 | A · ESP-IDF cleanup + firmware toolchain | ✅ done |
-| B · Board provisioning + **agent compatibility gate** | ⛔ needs the car |
-| B · Runtime behaviour, mapping, navigation | ⛔ needs the car |
+| B · **Agent compatibility gate** | ✅ **PASSED** (over serial) |
+| B · Board provisioning for WiFi-UDP | ⏸ needs WiFi credentials + IP choice |
+| B · Runtime behaviour, mapping, navigation | ⏸ blocked on deps + provisioning |
+
+## ✅ The agent compatibility gate: PASSED
+
+**A Humble-era binary firmware client talks to a Jazzy agent and appears correctly in a
+Jazzy ROS 2 graph.** The risk that dominated this whole plan is retired.
+
+Tested with firmware **v2.1.0** (Micro XRCE-DDS **v2.x**, built from the June-2023 humble
+component) against **`microros/micro-ros-agent:jazzy`** (**v3.x**). Session established —
+`client_key: 0x1BAFFD03` — and `/YB_Car_Node` appeared in the graph with the full topic
+set: `/battery /beep /cmd_vel /imu /odom_raw /scan /servo_s1 /servo_s2`.
+
+Measured rates match the vendor contract essentially exactly:
+
+| Topic | Spec | Measured | frame_id |
+|---|---|---|---|
+| `/scan` | 12 Hz | **12.478** | `laser_frame`, −π..π, 1° increments (360 pts) |
+| `/imu` | 25 Hz | **24.598** | `imu_frame` |
+| `/odom_raw` | 11 Hz | **10.735** | — |
+| `/battery` | 1 Hz | **1.007** | `data: 79` → **7.9 V** |
+
+Downstream verified too: `/beep` published and relayed by the agent.
+
+**Caveat, stated precisely.** This ran over **serial** (`--dev /dev/ttyUSB0 -b 921600`),
+because the board ships as `CAR_TYPE_RPI5`. The **WiFi-UDP transport path is still
+untested**. But transport is orthogonal to the XRCE version question, and it was the
+version question that was the risk — so neither fallback (source-built agent with a
+pinned 2.x XRCE layer, nor the Humble container) is needed.
+
+`/imu` orientation reads identity `(0,0,0,1)`: expected, since the firmware publishes raw
+IMU only. Fused orientation comes from `imu_filter_madgwick`, still to be installed.
+
+### Board as received — factory defaults
+
+```
+firmware version : 2.1.0          <- matches Factory-Firmware/microROS_Robot_V2.1.0.bin exactly
+       wifi ssid : WIFI_SSID      <- placeholder, never configured
+        agent ip : 192.168.1.100  <- placeholder, neither NIC on this PC
+      agent port : 8090
+        car type : CAR_TYPE_RPI5  <- serial mode, NOT the WiFi/computer variant
+   ros domain id : 20
+ serial baudrate : 921600
+   servo offsets : 0, 0   |  motor pid: 1.00, 0.20, 0.20  |  imu yaw pid: 1.00, 0.00, 0.20
+```
+
+⚠️ **Never run `config_robot.py` as shipped.** Its `__main__` block immediately *writes*
+placeholder config — `set_wifi_config("ssid123","passwd123")`,
+`set_udp_config([192,168,2,116], 8090)` — and resets the servo offsets and both PID sets.
+Reading the board must be done by importing `MicroROS_Robot` and calling only `read_*`
+methods; see `reboot_device()` (a DTR/RTS toggle into the 5 s config window).
+
+Also confirmed: the in-kernel `cp210x` driver bound the board to `/dev/ttyUSB0` with no
+intervention, so the Windows CP2102 driver in the vendor bundle is irrelevant here.
 
 ## Headline result
 
@@ -170,16 +223,11 @@ This project pins **v5.4.1 + component branch `jazzy`**.
 
 ---
 
-## Still unknown — needs the car
+## Still unknown
 
-1. **The agent compatibility gate.** Factory firmware is binary-only, frozen at Micro
-   XRCE-DDS **v2.x** (component v3.0.1, June 2023, humble). Jazzy's agent is **v3.x**,
-   with no documented compatibility. Untestable without hardware.
-   - **If it fails:** build `micro_ros_agent` from source via `micro_ros_setup` (jazzy
-     branch) in `~/uros_ws` with `Micro-XRCE-DDS-Agent` pinned to a 2.x tag. The agent's
-     XRCE wire version is independent of the ROS 2 side it bridges to, so this preserves
-     all the Jazzy work above. Only if *that* fails does the Humble-container fallback
-     apply — and that would invalidate this document.
+1. **WiFi-UDP transport.** Needs the board switched to `CAR_TYPE_COMPUTER` with real
+   credentials and this PC's IP. The XRCE version question is already settled over
+   serial, so this is a transport check, not a compatibility one.
 2. **Nav2 params actually loading** — needs nav2 installed, then lifecycle nodes reaching
    `active`.
 3. **Runtime Python imports** — the build does not exercise them; `ament_python` packages
