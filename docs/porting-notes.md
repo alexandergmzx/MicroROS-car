@@ -203,8 +203,11 @@ Recorded honestly, since the earlier plan budgeted real time against them:
   (349 lines) already uses the modern layout — `behavior_server`, `smoother_server`,
   `velocity_smoother`, `robot_model_type: "nav2_amcl::DifferentialMotionModel"` — i.e.
   late-Humble, close to Jazzy. `default_nav_to_pose_bt_xml` is already commented out.
-  The one likely delta is `plugin_lib_names` (line 55), which Jazzy auto-loads.
-  **Still unproven** — needs nav2 installed to confirm the params actually load.
+  The predicted delta was `plugin_lib_names` (line 55). **Disproved:** with Jazzy's
+  nav2 1.3.12 installed, `bt_navigator` and `controller_server` both start against
+  `dwb_nav_params.yaml` with no parameter rejection at all.
+  *Scope of that claim:* it proves the params are **accepted**, not that navigation
+  behaves correctly — full validation needs the robot, a map and live TF.
 - **"Launch files are the largest risk surface."** Wrong. 111 `launch` / 42 `launch_ros`
   imports, and not one Jazzy API break among them.
 - **"`declare_parameter` without a default will bite."** No bare calls exist.
@@ -269,8 +272,8 @@ This project pins **v5.4.1 + component branch `jazzy`**.
 1. **WiFi-UDP transport.** Needs the board switched to `CAR_TYPE_COMPUTER` with real
    credentials and this PC's IP. The XRCE version question is already settled over
    serial, so this is a transport check, not a compatibility one.
-2. **Nav2 params actually loading** — needs nav2 installed, then lifecycle nodes reaching
-   `active`.
+2. **Nav2 end-to-end behaviour** — params are accepted (see above), but planning and
+   control need the robot, a map and live TF.
 3. **Runtime Python imports** — the build does not exercise them; `ament_python` packages
    only fail at run time.
 4. **Everything behavioural** — odometry, TF correctness, mapping, navigation.
