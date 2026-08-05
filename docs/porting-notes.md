@@ -13,8 +13,8 @@ a reviewable diff against it.
 | Phase | State |
 |---|---|
 | 0 · Fork hygiene, CLAUDE.md | ✅ done |
-| A · Remove orphaned `/opt/ros/humble` | ⏸ blocked — needs sudo password |
-| A · Install Jazzy dependencies | ⏸ blocked — needs sudo password |
+| A · Remove orphaned `/opt/ros/humble` | ✅ done — `/opt/ros` is jazzy-only |
+| A · Install Jazzy dependencies | ✅ done (except `transforms3d`, see below) |
 | A · Agent image + UDP smoke test | ✅ done |
 | A · Workspace import, build, offline validation | ✅ done |
 | A · ESP-IDF cleanup + firmware toolchain | ✅ done |
@@ -111,15 +111,28 @@ provisioning.
 
 ## Verified without the car
 
-### Build — 11/11 packages
+### Build — 13/13 packages
 
 `laserscan_to_point_publisher`, `robot_pose_publisher_ros2`, `yahboom_app_save_map`,
 `yahboom_web_savmap_interfaces`, `yahboomcar_base_node`, `yahboomcar_bringup`,
 `yahboomcar_ctrl`, `yahboomcar_description`, `yahboomcar_laser`, `yahboomcar_multi`,
-`yahboomcar_nav`. All executables the PDFs invoke are present, including
+`yahboomcar_nav`, plus `openslam_gmapping` and `slam_gmapping`. All executables the PDFs
+invoke are present, including
 `yahboomcar_ctrl yahboom_keyboard`, `yahboom_joy`, and `yahboomcar_base_node base_node_X3`.
 
-### Launch files — 27/35 parse clean, **zero Jazzy API breakage**
+### Launch files — **37/37 parse clean**
+
+After installing the apt set below and porting `slam_gmapping`, every launch file in the
+workspace parses. The history is worth keeping, because it shows where the effort
+actually was:
+
+| Stage | Result |
+|---|---|
+| Bare Jazzy desktop | 27/35 — 8 failures, all missing packages |
+| After apt deps | 35/36 — only `slam_gmapping` left |
+| After the gmapping port | **37/37** |
+
+### The original 27/35 run — **zero Jazzy API breakage**
 
 Ran `ros2 launch <pkg> <file> --show-args` against every launch file, which executes the
 launch description and surfaces API breakage. All 8 failures are **missing packages, not
@@ -131,7 +144,7 @@ port bugs** — each resolves once the apt set below is installed:
 | `yahboomcar_nav/navigation_dwb_launch.py` | `nav2_bringup` |
 | `yahboomcar_multi/{robot2_nav,test_tf}_launch.py` | `nav2_bringup` |
 | `yahboomcar_multi/{bringup,navigation,robot1_nav}_launch.py` | `nav2_common` |
-| `yahboomcar_nav/map_gmapping_launch.py` | `slam_gmapping` — source-only, see below |
+| `yahboomcar_nav/map_gmapping_launch.py` | `slam_gmapping` — source-only, now ported |
 
 Notably clean: all `.launch.xml` files, both cartographer launches, all four
 `yahboomcar_description` launches, and both `robot{1,2}_navigation_dwb_launch.py`.
@@ -191,8 +204,9 @@ Recorded honestly, since the earlier plan budgeted real time against them:
 - **"Launch files are the largest risk surface."** Wrong. 111 `launch` / 42 `launch_ros`
   imports, and not one Jazzy API break among them.
 - **"`declare_parameter` without a default will bite."** No bare calls exist.
-- **"Gmapping is likely a write-off."** Neither confirmed nor refuted — `gmapping_ws`
-  ships full `openslam_gmapping` + `slam_gmapping` source and has not been built yet.
+- **"Gmapping is likely a write-off."** Wrong — it was the *easiest* real fix.
+  `openslam_gmapping` built unmodified; `slam_gmapping` needed only 7 include lines
+  changed from `.h` to `.hpp`. See the change log.
 - **"The IMU config will need fixing for the 6-axis part."** Already correct:
   `yahboomcar_bringup/param/imu_filter_param.yaml` sets `use_mag: false`. Yaw drift on
   the ICM-42670-P is inherent, not a misconfiguration.
@@ -211,15 +225,16 @@ declare only linters.
 Already present: `joint-state-publisher-gui`, `xacro`, `robot-localization`,
 `tf-transformations`, `python3-pykdl`.
 
-Still needed (**requires sudo**):
+All installed. One item outstanding:
 
 ```bash
-sudo apt remove '~nros-humble-*' && sudo apt autoremove
-sudo apt install ros-jazzy-navigation2 ros-jazzy-nav2-bringup ros-jazzy-nav2-common \
-                 ros-jazzy-cartographer-ros ros-jazzy-slam-toolbox \
-                 ros-jazzy-imu-tools ros-jazzy-joy-linux
-pip3 install transforms3d
+sudo apt install python3-transforms3d      # 0.4.1+ds-1
 ```
+
+`pip3 install transforms3d` fails on noble under PEP 668 (externally-managed
+environment). A venv is the wrong fix here — ROS 2 nodes launched by `ros2 run`/`ros2
+launch` would not see it. Use the Debian package, which lands in the system path the
+nodes actually import from.
 
 ## ESP-IDF cleanup — done
 
