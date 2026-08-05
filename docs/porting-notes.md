@@ -74,6 +74,27 @@ methods; see `reboot_device()` (a DTR/RTS toggle into the 5 s config window).
 Also confirmed: the in-kernel `cp210x` driver bound the board to `/dev/ttyUSB0` with no
 intervention, so the Windows CP2102 driver in the vendor bundle is irrelevant here.
 
+### Where `/odom` actually comes from — corrects an earlier note
+
+`yahboomcar_base_node base_node_X3` was run against live board data. It starts fine on
+Jazzy and broadcasts `/tf`, but **publishes no `/odom` topic** — reading the source, it
+has a `TransformBroadcaster` and no publisher of any kind. An earlier note in this file
+and in `CLAUDE.md` claimed it produced `/odom` + TF; that was wrong.
+
+The real chain, from `yahboomcar_bringup_launch.py`:
+
+```
+firmware  ──/odom_raw──┐
+          ──/imu (raw)─┴─▶ imu_filter_madgwick ──▶ fused orientation
+                                    └──▶ robot_localization EKF ──▶ /odom  + odom→base_footprint TF
+                                                                     └──▶ Nav2 (odom_topic: "odom")
+```
+
+`base_node_X3` is **not in that launch**. It is a standalone alternative for running
+without the EKF; using both would have two nodes broadcasting the same
+`odom`→`base_footprint` transform. Its `pub_odom_tf` parameter is dead code — declared
+and read into a member that is never tested, so `sendTransform` is unconditional.
+
 ## Headline result
 
 **The workspace builds on Jazzy with zero source changes.** `colcon build --symlink-install`

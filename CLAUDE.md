@@ -44,8 +44,17 @@ PDFs, and it is why the board must be configured as `CAR_TYPE_COMPUTER`.
 ## Firmware topic contract
 
 The board's interface, from `MicroROS-assets/Factory-Firmware/ROS node topic information.pdf`.
-This is the smoke test for any bring-up. **Note it publishes `/odom_raw`, not `/odom`** —
-`yahboomcar_base_node` is what turns that into `/odom` + TF.
+This is the smoke test for any bring-up. **Note it publishes `/odom_raw`, not `/odom`.**
+
+`/odom` comes from the **`robot_localization` EKF**, which `yahboomcar_bringup_launch.py`
+starts alongside `imu_filter_madgwick` (raw IMU → fused orientation), the description
+launch, and a static `base_link`→imu TF. Nav2 then consumes `odom_topic: "odom"`.
+
+`yahboomcar_base_node base_node_X3` is **not** part of that launch. It is a standalone
+alternative that subscribes to `/odom_raw` and broadcasts the `odom`→`base_footprint` TF
+*only* — it has no odom publisher at all. Don't run it alongside the EKF, or two nodes
+will broadcast the same transform. Its `pub_odom_tf` parameter is dead code: declared and
+read into a member that is never checked, so `sendTransform` is unconditional.
 
 | Direction | Topic | Type | Rate |
 |---|---|---|---|
