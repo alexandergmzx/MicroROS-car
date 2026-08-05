@@ -131,10 +131,26 @@ ros2 run yahboomcar_ctrl yahboom_keyboard
 ```
 
 Board provisioning (once, over USB-C to the port marked **Serial**, not `5V OUT`):
-edit `set_wifi_config` / `set_udp_config` / `set_ros_domain_id` in
-`MicroROS-assets/Factory-Firmware/config_robot.py`, tap reset, then run
-`python3 config_robot.py` **within the 5 s config window** — the LED flashes every
-300 ms while it is open. Reset again to load.
+
+```bash
+./tools/provision_board.py --ssid <your-wifi> --agent-ip 192.168.1.123 --dry-run
+./tools/provision_board.py --ssid <your-wifi> --agent-ip 192.168.1.123
+```
+
+Use that, **not** the vendor's `config_robot.py` — see the warning below. It handles the
+~5 s config window itself (the LED flashes every 300 ms while it is open), leaves PID and
+servo calibration untouched, and reads back to verify. Stop any running agent first; it
+holds `/dev/ttyUSB0`.
+
+⚠️ **Never run `MicroROS-assets/Factory-Firmware/config_robot.py` directly.** Its
+`__main__` block writes placeholder config (`ssid123`, `192.168.2.116`) and resets the
+servo offsets and both PID sets the moment it runs. It also lives under the git-ignored
+`MicroROS-assets/`, so edits there are neither tracked nor safe from a re-download.
+
+When reading the board through the vendor class, note that **every `read_*` method
+returns a string** — `read_agent_ip_port` and `read_ros_domain_id` format ints with
+`"%d"`, and `read_car_type` returns `"CAR_TYPE_COMPUTER"`, not `0`. Comparing a read-back
+against an int is always False.
 
 LED status: 300 ms = config window · 1 s = connecting to agent · 50 ms = micro-ROS
 error · 2 fast blinks per 3 s = normal · 100 ms = low battery (car will not drive).
