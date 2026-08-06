@@ -23,16 +23,31 @@ which is why the first sessions run slowly enough to walk the car down.
       nudge. Not a wall you care about.
 - [ ] **You are standing, not seated**, within one step of the car.
 - [ ] **You know where the power switch is** and can reach it without moving furniture.
-- [ ] **Battery above 11 V.** `ros2 topic echo /battery --once`, divide by 10. Below that
-      the firmware flashes the LED at 100 ms and refuses to drive, which mid-run looks
-      exactly like a fault.
+- [ ] **Battery at or above 7.4 V.** `ros2 topic echo /battery --once`, divide by 10.
+
+      | | volts | meaning |
+      |---|---|---|
+      | full | 8.4 | 2S pack fully charged |
+      | **session gate** | **7.4** | nominal; start a floor run at or above this |
+      | tool floor | 7.0 | `car_selftest.py` refuses to command motion below this |
+
+      This car ships a **7.4 V (2S)** pack — see [README.md](../README.md). An earlier
+      version of this line demanded 11 V, which would have rejected every healthy
+      battery this robot has ever had. The 7.4 V gate leaves margin above the 7.0 V
+      floor, because a pack that sags under motor load is how you get a brownout
+      mid-run, and mid-run a brownout looks exactly like a fault.
 - [ ] **Gyro settled** — car on the ground, powered, stationary 5 s before anything moves.
 - [ ] **Lidar unobstructed.** The governor stops on *stale* data but trusts *wrong* data;
       a partly blocked scanner is its worst input.
 - [ ] **Exactly one agent running.** `docker ps | grep micro-ros-agent`.
-- [ ] **Nothing else is publishing `/cmd_vel`.** Check the governor's log for a BYPASSED
-      error at startup. Nav2, calibration nodes, the laser behaviours and
-      `twin_motion_sequence.py` must all be stopped.
+- [ ] **Governor confirms the deadman.** Look for
+      `safety companion present on /cmd_vel: /cmd_vel_deadman`. Its *absence* is the
+      danger, and the governor warns `NO DEADMAN` if it is missing.
+- [ ] **Nothing ELSE is publishing `/cmd_vel`.** A `BYPASSED` error naming any other node
+      is an abort. Nav2, calibration nodes, the laser behaviours and
+      `twin_motion_sequence.py` must all be stopped. The deadman is expected there and
+      is not a bypass — verify with `./tools/test_launch_preflight.py`, which needs no
+      car and fails if this launch cannot pass its own preflight.
 
 ## Bring-up
 
@@ -51,19 +66,38 @@ That profile is 0.05 m/s, no yaw, no reverse, deadman mandatory. Confirm in its 
 
 If you do not see both lines, stop.
 
+## Session 0 — odometry scale (five minutes, no driving)
+
+```bash
+./tools/measure_braking.py --calibrate
+```
+
+Motors stay off. Push the car by hand along a measured edge and enter the tape distance.
+This is the only way to learn the odometry scale without traction or braking involved,
+and every later run depends on it — the tool refuses to record runs without it.
+
 ## Session 1 — straight-line stopping distance
 
 The only job. Everything else is a way to lose the car under the furniture.
 
 ```bash
-./tools/measure_braking.py --speed 0.05
+./tools/measure_braking.py --speed 0.05 --runs 5
 ```
 
-For each run: mark the start, command the run, command zero at the mark, **tape-measure
-where it actually stopped**. Odometry over-reports ~8% against the gyro, so it does not
-get to be the only witness.
+Per run: put the car on the **START** mark, press Enter, let it drive, and when the tool
+prints `ZERO commanded` let it coast to rest. Then tape-measure **START to final rest**
+and type it in millimetres.
 
-Repeat until the spread is stable — 5 runs minimum. Then 0.10 m/s.
+You are *not* asked to mark where the stop was commanded. Nobody can mark a moving
+robot's position at the instant a command is sent — reaction time alone is ~250 ms, which
+at 0.10 m/s is 25 mm, larger than the thing being measured. Instead the tool subtracts the
+run-up (steady-speed odometry, scaled by the calibration) from your tape total. Odometry
+is never trusted during braking, because locked or slipping wheels make encoders
+under-report exactly when it matters.
+
+Then repeat at **0.10** and **0.15 m/s**.
+
+## Abort immediately if
 
 ## Abort immediately if
 
@@ -81,10 +115,21 @@ Each step is earned by the previous one, and the gate is *prediction*, not survi
 
 | Step | Cap | Gate to pass before the next |
 |---|---|---|
-| 1 | 0.05 m/s | tape-measured stopping distance recorded, ≥ 5 runs |
-| 2 | 0.10 m/s | `d = v·T_stop + v²/(2a) + C` fitted from steps 1–2 |
-| 3 | 0.20 m/s | measured stop within margin of the fit's **prediction** |
-| 4 | 0.30 m/s | prediction still holds at 0.20 |
+| 1 | 0.05 m/s | ≥ 5 runs recorded |
+| 2 | 0.10 m/s | ≥ 5 runs recorded |
+| 3 | 0.15 m/s | ≥ 5 runs, and `--fit` now reports **`identifiable: True`** |
+| 4 | 0.20 m/s | measured stop inside the **envelope** predicted at step 3 |
+| 5 | 0.30 m/s | envelope still holds at 0.20 |
+
+**Three distinct, well-spread speeds are required before the fit means anything.** Over a
+narrow low range, `T_stop` and `a` cannot be separated: an audit demonstrated that 0.5 mm
+of systematic measurement bias moved fitted `a` from 1.0 to 2.5 m/s² *while leaving
+essentially zero residual*. A good-looking fit is not evidence. `--fit` therefore reports
+`identifiable: False` until the speed spread is adequate, and prints a bias sweep showing
+how far ±1 mm moves the answer.
+
+**Size against the conservative envelope, never the point estimate.** The envelope is the
+95th percentile of the bootstrap prediction plus a 100 mm margin.
 
 "It stopped" is not the gate. A model that predicts correctly can be trusted at a speed
 you have not yet tried; one that merely stopped cannot, and 0.30 m/s is exactly where
