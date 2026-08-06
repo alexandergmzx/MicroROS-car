@@ -10,7 +10,7 @@ floor test.
 > The firmware has no command watchdog. A commanded speed is retained indefinitely —
 > measured, three ways. If the Wi-Fi drops, nothing on this PC can stop the car.
 
-`cmd_vel_deadman` covers a publisher dying (measured: 742 ms). It does **not** cover link
+`cmd_vel_deadman` covers a publisher dying (measured: 762 ms). It does **not** cover link
 loss, agent death, or this PC freezing. For those the only stop is the power switch,
 which is why the first sessions run slowly enough to walk the car down.
 
