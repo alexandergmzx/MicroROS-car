@@ -45,11 +45,10 @@ Measured rates match the vendor contract essentially exactly:
 
 Downstream verified too: `/beep` published and relayed by the agent.
 
-**Caveat, stated precisely.** This ran over **serial** (`--dev /dev/ttyUSB0 -b 921600`),
-because the board ships as `CAR_TYPE_RPI5`. The **WiFi-UDP transport path is still
-untested**. But transport is orthogonal to the XRCE version question, and it was the
-version question that was the risk — so neither fallback (source-built agent with a
-pinned 2.x XRCE layer, nor the Humble container) is needed.
+This first ran over **serial** (`--dev /dev/ttyUSB0 -b 921600`), because the board ships
+as `CAR_TYPE_RPI5` — which is what made the gate testable before any WiFi credentials
+existed. WiFi-UDP was confirmed separately afterwards (below). Neither fallback — a
+source-built agent with a pinned 2.x XRCE layer, nor the Humble container — is needed.
 
 `/imu` orientation reads identity `(0,0,0,1)`: expected, since the firmware publishes raw
 IMU only. Fused orientation comes from `imu_filter_madgwick` (now installed), which the
@@ -146,7 +145,9 @@ Not verified: the multi-machine launches, which need two robots.
 
 ## Headline result
 
-**Yahboom's 11 workspace packages build on Jazzy with zero source changes.**
+**Yahboom's 11 workspace packages _compile_ on Jazzy with zero source changes.** Building
+is not the same as working: `yahboomcar_bringup` built fine and was still functionally
+broken (see the bringup bug above). Compilation was never the hard part.
 `colcon build --symlink-install` finished **11/11, 0 failures, first attempt** — including
 the C++ packages (`yahboomcar_base_node`, `robot_pose_publisher_ros2`) and the rosidl
 interfaces (`yahboom_web_savmap_interfaces`). The only stderr was a benign setuptools
