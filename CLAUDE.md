@@ -173,6 +173,18 @@ Other IDF trees exist on this machine (`~/esp/esp-idf` on `master`,
 not assume `~/esp/esp-idf` is what its metadata claims. `eim` (`~/.espressif/eim_gui/eim`)
 is the intended manager.
 
+## Safety
+
+`yahboomcar_safety` limits `/cmd_vel_raw` against `/scan` and republishes `/cmd_vel`.
+**Coverage is partial by design** — the vendor course nodes still publish `/cmd_vel`
+directly and are unprotected. Read [`docs/safety-case.md`](docs/safety-case.md) before
+driving on the floor; it states exactly which paths are protected, and that **real
+braking distance has never been measured**.
+
+```bash
+ros2 launch yahboomcar_safety safe_teleop_launch.py   # governed teleop
+```
+
 ## Port status
 
 The workspace **builds on Jazzy with zero source changes** — `colcon build` gives 11/11
@@ -220,8 +232,14 @@ commanded angles onto `jq1_Joint`/`jq2_Joint`.
 
 **Drive wheel animation from `/odom_raw`, not `/odom`.** On a stand the EKF correctly
 reports ~0 yaw (the IMU reads zero because the body really isn't rotating) while the
-wheels spin at 1 rad/s. Using `/odom` would freeze the twin's wheels on the bench. Base
-pose still comes from the EKF's TF, so both stay correct either way.
+wheels spin at 1 rad/s. Using `/odom` would freeze the twin's wheels on the bench.
+
+⚠️ **The twin does NOT synchronise chassis pose.** An earlier version of this file
+claimed base pose came from the EKF's TF. That was false: the Isaac graph contains only
+a joint-state subscriber and an articulation controller, and nothing subscribes to
+`/odom` or `/tf`. The twin animates joints and nothing else. Making it a real twin needs
+a `ROS2SubscribeTransformTree` node driving the base prim — designed, not built. See
+`docs/handoff-audit.md`.
 
 Measured geometry (not guessed): wheel radius **0.024 m** from `zq_Link.STL`,
 `ly=0.0675` from the URDF joint origins.
