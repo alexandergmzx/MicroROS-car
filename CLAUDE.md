@@ -82,6 +82,14 @@ Node name: `/YB_Car_Node`.
   `micro_ros_agent` from source via `micro_ros_setup` (jazzy branch) with
   `Micro-XRCE-DDS-Agent` pinned to a 2.x tag — the agent's wire version is independent
   of the ROS 2 side it bridges to. See [`docs/porting-notes.md`](docs/porting-notes.md).
+- **The firmware has NO command watchdog. A commanded speed is retained indefinitely.**
+  Measured three ways on 2026-08-06 (`tools/test_failsafe.py`): commands ceasing, the
+  governor `SIGKILL`ed, and the agent frozen all leave the car driving; a follow-up probe
+  held 0.15 m/s for 45 s with nothing publishing. It stops only on an explicit zero, and
+  `config_robot.py` exposes no timeout to change that. **Any crash leaves the car
+  driving, and Wi-Fi loss is unmitigable from this machine.** Always run
+  `cmd_vel_deadman` (it covers publisher death — measured 742 ms — and nothing else), and
+  keep a hand on the power switch on the floor. See [`docs/safety-case.md`](docs/safety-case.md).
 - **Only one agent may run at a time.** Exit with Ctrl+C, never by closing the terminal,
   or the container lingers and the next start fails:
   `docker ps -a | grep micro-ros-agent` then `docker stop <id>`.
@@ -195,13 +203,13 @@ above all the agent compatibility gate.
 
 ## Isaac Sim digital twin
 
-**Isaac Sim 6.0.1** at `~/isaacsim`, running on the RTX 5070 Ti (`sm_120` Blackwell —
+**Isaac Sim 5.1.0** (pip) at `~/isaac/env_isaaclab`, running on the RTX 5070 Ti (`sm_120` Blackwell —
 which requires Isaac Sim ≥5.1.0). ROS 2 Jazzy is Isaac's *recommended* distro on Ubuntu
 24.04, so no bridge-compatibility problem here.
 
 ```bash
 # convert URDF -> USD (headless, uses Isaac's own interpreter)
-~/isaacsim/python.sh tools/urdf_to_usd.py
+~/isaac/env_isaaclab/bin/python tools/urdf_to_usd.py
 
 # publish /joint_states for the twin
 ros2 launch yahboomcar_twin twin_launch.py
