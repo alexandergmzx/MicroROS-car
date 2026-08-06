@@ -76,6 +76,21 @@ Motors stay off. Push the car by hand along a measured edge and enter the tape d
 This is the only way to learn the odometry scale without traction or braking involved,
 and every later run depends on it — the tool refuses to record runs without it.
 
+Push at least **1.5 m**: a fixed ±10 mm tape error is 2% of a 0.5 m push and 0.5% of a
+2 m one. Push **straight** — the gyro now measures how far the heading wandered, and a
+curved push makes the wheels trace an arc while your tape measures the chord.
+
+**Do several, and take the LOWEST `k`, not the average.** Slip during a push always makes
+odometry under-report, so `k` is only ever biased upward. It is a one-directional error,
+and averaging it in is averaging in contamination. `--list-calibrations` flags short and
+curved pushes and recommends accordingly.
+
+Measured 2026-08-06 over five pushes: `k` fell 1.0849 → 1.0040 as pushes got longer and
+cleaner, converging on ~1.00. **Linear odometry on this robot is accurate to about
+0.4%.** That is not in tension with the ~7.7% figure in
+[`handoff-audit.md`](handoff-audit.md) — that one is *yaw*, measured against the gyro, and
+is a different quantity entirely. Distance and heading are calibrated separately.
+
 ## Session 1 — straight-line stopping distance
 
 The only job. Everything else is a way to lose the car under the furniture.
