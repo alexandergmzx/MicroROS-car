@@ -181,14 +181,52 @@ packages, and every launch file parses without a single Jazzy API break. See
 dependency installation (needs sudo) and everything that requires the physical car,
 above all the agent compatibility gate.
 
+## Isaac Sim digital twin
+
+**Isaac Sim 6.0.1** at `~/isaacsim`, running on the RTX 5070 Ti (`sm_120` Blackwell —
+which requires Isaac Sim ≥5.1.0). ROS 2 Jazzy is Isaac's *recommended* distro on Ubuntu
+24.04, so no bridge-compatibility problem here.
+
+```bash
+# convert URDF -> USD (headless, uses Isaac's own interpreter)
+~/isaacsim/python.sh tools/urdf_to_usd.py
+
+# publish /joint_states for the twin
+ros2 launch yahboomcar_twin twin_launch.py
+```
+
+Gotchas that cost real time, all handled in [`tools/urdf_to_usd.py`](tools/urdf_to_usd.py):
+
+- **The importer API changed in 6.0.1** — `_urdf` and the `URDFParseAndImportFile` kit
+  command are gone, replaced by `URDFImporter` / `URDFImporterConfig`. `usd_path` is a
+  **directory**, not a file.
+- **The importer extension is not enabled headless** — without
+  `enable_extension('isaacsim.asset.importer.urdf')` the import silently does nothing.
+- **Isaac's carb logger swallows `print()`** after `SimulationApp` starts, so a failed run
+  looks like a silent success (exit 0, no output, no USD). The tool writes a report file.
+- Extraction of the installer trips ext4's 255-char filename limit under
+  `tests/doc_snippets/`; re-run `unzip` with `-x 'tests/*'`.
+- `isaac-sim.compatibility_check.sh` is a GUI tool and hangs headless — not a failure.
+
+**The twin's wheels are visual only.** The firmware has no wheel encoders, so
+`yahboomcar_twin` derives wheel angles from body twist by mecanum IK and integrates them.
+Never feed them back into state estimation. The gimbal *is* real: `/servo_s1` and
+`/servo_s2` are commanded angles onto `jq1_Joint`/`jq2_Joint`.
+
+Measured geometry (not guessed): wheel radius **0.024 m** from `zq_Link.STL`,
+`lx=0.0475`, `ly=0.0675` from the URDF joint origins.
+
 ## Repo layout
 
 ```
 01.–17. *                     vendor course PDFs (upstream, unmodified)
 CLAUDE.md                     this file
 docs/porting-notes.md         running Humble→Jazzy changelog — the real output
+tools/provision_board.py      safe board provisioning (NOT config_robot.py)
+tools/urdf_to_usd.py          headless URDF→USD for Isaac Sim
 MicroROS-assets/              git-ignored vendor drop; see its README
-yahboomcar_ws/                the ported workspace (added in the port phase)
+yahboomcar_ws/src/            the ported workspace (13 packages)
+  yahboomcar_twin/            digital-twin bridge + generated USD
 ```
 
 Work on the `jazzy-port` branch. Keep the vendor PDFs unmodified so upstream stays
