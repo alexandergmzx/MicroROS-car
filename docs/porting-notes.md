@@ -206,9 +206,18 @@ real time and are worth knowing:
 
 Result: all 8 joints imported, **all 6 movable joints present** (`zq/yq/yh/zh_Joint` as
 `PhysicsRevoluteJoint`, `jq1/jq2_Joint` for the gimbal), with `imu_Joint` and
-`radar_Joint` correctly preserved as `PhysicsFixedJoint` (`merge_fixed_joints=False`).
-Geometry lands in a payload structure (`payloads/geometries.usd`, 3.9 MB), which is why a
-plain top-level traversal reports zero meshes — payloads are not loaded by default.
+`radar_Joint` correctly preserved as `PhysicsFixedJoint` (`merge_fixed_joints=False`),
+and **9 meshes — one per link**. 18.3 MB of STL compresses to a 4.0 MB USD crate.
+
+**A false negative worth knowing about.** Verifying the geometry first reported
+`meshes: 0`, which looks identical to a failed import. Two separate things caused it:
+payloads are not loaded unless you pass `Usd.Stage.LoadAll`, *and* the importer emits
+**instanced** geometry, which `stage.Traverse()` silently skips. Only
+`stage.Traverse(Usd.TraverseInstanceProxies())` sees it. The 9 meshes live behind
+instance proxies under `/tn__micro40_XB/Geometry/base_link/...` (the mangled prim name
+is USD's TinyName encoding of the URDF's `micro4.0`, whose `.` is not a legal
+identifier). `tools/urdf_to_usd.py` now traverses correctly, so its report no longer
+lies about a good asset.
 
 ### The bridge
 
