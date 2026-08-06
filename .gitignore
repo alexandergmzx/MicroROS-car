@@ -27,3 +27,6 @@ claude-code-setup.sh
 .idea/
 *.swp
 Thumbs.db
+
+# rosbag recordings — large and regenerable
+MicroROS-assets/bags/
