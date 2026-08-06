@@ -19,8 +19,10 @@ a reviewable diff against it.
 | A · Workspace import, build, offline validation | ✅ done |
 | A · ESP-IDF cleanup + firmware toolchain | ✅ done |
 | B · **Agent compatibility gate** | ✅ **PASSED** (over serial) |
-| B · Board provisioning for WiFi-UDP | ⏸ needs WiFi SSID + password (agent IP chosen: **192.168.1.123**, `wlp5s0`) |
-| B · Runtime behaviour, mapping, navigation | ⏸ blocked on provisioning |
+| B · Board provisioning for WiFi-UDP | ✅ done — `IZZI_5052.5`, agent `192.168.1.123:8090` |
+| B · Full bringup (imu_filter + EKF + TF) | ✅ working — after fixing a vendor bug |
+| B · Teleop drive test | ⏸ needs the car on the floor |
+| B · Mapping, navigation | ⏸ next |
 
 ## ✅ The agent compatibility gate: PASSED
 
@@ -95,6 +97,52 @@ firmware  ──/odom_raw──┐
 without the EKF; using both would have two nodes broadcasting the same
 `odom`→`base_footprint` transform. Its `pub_odom_tf` parameter is dead code — declared
 and read into a member that is never tested, so `sendTransform` is unconditional.
+
+## ✅ WiFi-UDP transport works — and a vendor bug in bringup, now fixed
+
+The board was switched to `CAR_TYPE_COMPUTER` / `192.168.1.123:8090` and connects over
+WiFi. Rates over UDP match the contract as closely as they did over serial:
+`/scan` 12.508, `/imu` 25.026, `/odom_raw` 11.074, `/battery` 1.002.
+
+**Provisioning gotcha:** the SSID was first written without its underscore
+(`IZZI5052.5` vs the real `IZZI_5052.5`) — one missing `0x5f` byte, and the car retries
+forever with nothing but a slow-flashing LED to show for it. Verify the stored SSID
+byte-for-byte, not by eye. The ESP32-S3 is also **2.4 GHz only**; `IZZI_5052.5` is
+2.4-only, and `IZZI_5053.5` is dual-band, so either works, but a 5 GHz-only SSID never
+would.
+
+### The bringup bug
+
+`yahboomcar_bringup_launch.py` as shipped **applied none of Yahboom's own param files**,
+so the robot could not produce `/odom` at all — on Humble or Jazzy:
+
+| | shipped | after fix |
+|---|---|---|
+| `ekf odom0` | `example/odom` — robot_localization's *demo* topic, unpublished | `/odom_raw` |
+| `ekf imu0` | demo default | `/imu/data` |
+| `imu use_mag` | `true` — on a 6-axis IMU with **no magnetometer** | `false` |
+| imu input | `imu/data_raw` — unpublished; firmware gives `/imu` | remapped to `/imu` |
+| ekf output | `odometry/filtered` | remapped to `/odom` |
+| `/odom` | **never appeared** | **10.000 Hz**, matching configured `frequency` |
+
+Root cause: it included `imu_filter_madgwick`'s and `robot_localization`'s **stock**
+launch files. The variable `imu_filter_config` was computed and then never used.
+
+Yahboom had written a correct EKF config all along — `odom0: /odom_raw`,
+`imu0: /imu/data`, `two_d_mode`, proper frames — but left it unused in
+`yahboomcar_multi/param/ekf_yahboom.yaml`. It is now copied to
+`yahboomcar_bringup/param/ekf.yaml`.
+
+**The fix matches Yahboom's own intent**, which is the reassuring part: their
+multi-machine `yahboomcar_bringup_multi_ctrl.launch.xml` declares both nodes explicitly
+with `use_mag: false` and `<remap from="odometry/filtered" to="odom"/>` — exactly what
+the single-robot launch now does. They got it right in one place and wrong in the other.
+
+**Node names matter:** ROS 2 binds parameters by node name. The YAML keys are
+`imu_filter_madgwick` and `ekf_filter_node`, so the stock launch's node name of
+`imu_filter` would not have bound the vendor params *even if* it had loaded them.
+
+Not verified: the multi-machine launches, which need two robots.
 
 ## Headline result
 
@@ -269,10 +317,7 @@ This project pins **v5.4.1 + component branch `jazzy`**.
 
 ## Still unknown
 
-1. **WiFi-UDP transport.** Needs the board switched to `CAR_TYPE_COMPUTER` with real
-   credentials and this PC's IP. The XRCE version question is already settled over
-   serial, so this is a transport check, not a compatibility one.
-2. **Nav2 end-to-end behaviour** — params are accepted (see above), but planning and
+1. **Nav2 end-to-end behaviour** — params are accepted (see above), but planning and
    control need the robot, a map and live TF.
 3. **Runtime Python imports** — the build does not exercise them; `ament_python` packages
    only fail at run time.
