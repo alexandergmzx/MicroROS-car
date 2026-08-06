@@ -3,12 +3,20 @@
 <package format="3">
   <name>robot_pose_publisher_ros2</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>Publishes the robot pose derived from the TF tree.</description>
   <maintainer email="milan.madathiparambil@gmail.com">milan</maintainer>
+
+  <!-- LICENSE UNRESOLVED. This is third-party Yahboom code and the upstream
+       distribution ships no licence declaration. Declaring one here would be a
+       legal assertion nobody in this repository has standing to make, so the
+       TODO is left in place deliberately rather than fabricated.
+       See docs/handoff-audit.md. Blocks redistribution. -->
   <license>TODO: License declaration</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
 

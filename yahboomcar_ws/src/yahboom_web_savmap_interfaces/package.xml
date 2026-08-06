@@ -3,8 +3,14 @@
 <package format="3">
   <name>yahboom_web_savmap_interfaces</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>Service and message interfaces for the Yahboom map-saving web service.</description>
   <maintainer email="yahboom@todo.todo">yahboom</maintainer>
+
+  <!-- LICENSE UNRESOLVED. This is third-party Yahboom code and the upstream
+       distribution ships no licence declaration. Declaring one here would be a
+       legal assertion nobody in this repository has standing to make, so the
+       TODO is left in place deliberately rather than fabricated.
+       See docs/handoff-audit.md. Blocks redistribution. -->
   <license>TODO: License declaration</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
