@@ -174,8 +174,16 @@ source ~/.venvs/microros/bin/activate
 ```
 
 A pip numpy in `~/.local` once shadowed apt's and silently broke **every compiled scipy
-submodule** machine-wide (`spatial`, `optimize`, `linalg`, `stats`). Resolved by
-installing a matching `scipy>=1.14`, and worth avoiding a second time — see
+submodule** machine-wide (`spatial`, `optimize`, `linalg`, `stats`) *and* `transforms3d`,
+which took `tf_transformations`, `tf2_geometry_msgs` and `tf2_sensor_msgs` down with it —
+so all Python TF maths was broken. Both resolved (`scipy>=1.14`, `transforms3d 0.4.2`);
+an audit of all 187 ROS Python modules now shows **184 clean**. The one remaining
+numpy-2 casualty is `cv2`/`image_geometry`, left alone deliberately because this robot
+has no camera.
+
+**Never bulk-update from `pip list --outdated`** — inside a `--system-site-packages` venv
+it lists the whole apt inventory, and "upgrading" shadows the packages ROS is built
+against. Update only what is demonstrably broken. See
 [`docs/porting-notes.md`](docs/porting-notes.md). Note `ros2 run` uses the *system*
 interpreter regardless of the venv, so ROS node dependencies must be satisfied there.
 

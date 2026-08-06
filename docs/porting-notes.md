@@ -561,3 +561,43 @@ Two things about it are worth knowing before relying on it:
 **Rule for future work in this repo: no `pip install` into user or system scope.** Use
 the venv. The original break came from exactly that, and it silently disabled scipy for
 everything on the machine, not just this project.
+
+### Audit: what else numpy 2 had broken
+
+Scanning all 187 ROS 2 Python modules under `/opt/ros/jazzy/lib/python3.12/site-packages`
+after the scipy fix — **184 import cleanly, 3 fail**:
+
+| module | cause | status |
+|---|---|---|
+| `transforms3d` | apt 0.4.1 calls `np.maximum_sctype`, **removed in numpy 2.0** | **FIXED** — 0.4.2 |
+| `image_geometry` | imports `cv2`; apt opencv 4.6.0 compiled against the numpy 1.x ABI | open, not blocking |
+| `controller`, `vehicle` | `KeyError: 'WEBOTS_HOME'` — Webots not installed | unrelated to numpy |
+
+**`transforms3d` mattered far more than its own name suggests.** It is a dependency of
+`tf_transformations`, `tf2_geometry_msgs` and `tf2_sensor_msgs`, so while it was broken,
+**any Python code doing pose transforms between frames was broken too** — Nav2 helpers,
+the twin, and anything else reaching for TF maths. Fixed with:
+
+```bash
+pip install --user --break-system-packages --upgrade transforms3d   # 0.4.1 -> 0.4.2
+```
+
+Verified functionally rather than by import alone:
+`tf_transformations.quaternion_from_euler(0, 0, π/2)` → `z=0.7071, w=0.7071`.
+
+**`cv2` is left broken deliberately.** This robot has no camera — zero image topics in the
+firmware contract and zero live — so `image_geometry` is dead weight here. `pip install
+opencv-python` would fix it if a camera is ever added; until then it is a large dependency
+bought for nothing. Recorded so the failure is recognised rather than rediscovered.
+
+### Do NOT bulk-update from `pip list --outdated`
+
+Inside a `--system-site-packages` venv, `pip list --outdated` reports **the entire apt
+Python inventory** as outdated — `angles`, `apsw`, `breezy`, everything ROS ships.
+"Upgrading" them installs pip copies that shadow the apt versions the ROS stack is built
+against. That is precisely the failure this whole section documents, at a hundred times
+the scale.
+
+Update a package only when something is **demonstrably broken or demonstrably needed**, and
+prefer apt. The two pip installs in this project each fixed a specific, verified breakage:
+`scipy` (all compiled submodules dead) and `transforms3d` (the TF stack dead).
