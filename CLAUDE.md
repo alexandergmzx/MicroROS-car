@@ -208,13 +208,28 @@ Gotchas that cost real time, all handled in [`tools/urdf_to_usd.py`](tools/urdf_
   `tests/doc_snippets/`; re-run `unzip` with `-x 'tests/*'`.
 - `isaac-sim.compatibility_check.sh` is a GUI tool and hangs headless — not a failure.
 
+**The chassis is differential, not mecanum** — measured, despite the `Mcnamu_driver_X3`
+executable in `yahboomcar_bringup` suggesting otherwise. A commanded strafe produces
+*exactly zero* on every `/odom_raw` axis; the motors never run. The vendor package ships
+drivers for several chassis variants, so that name proves nothing — the firmware decides.
+
 **The twin's wheels are visual only.** The firmware has no wheel encoders, so
-`yahboomcar_twin` derives wheel angles from body twist by mecanum IK and integrates them.
-Never feed them back into state estimation. The gimbal *is* real: `/servo_s1` and
-`/servo_s2` are commanded angles onto `jq1_Joint`/`jq2_Joint`.
+`yahboomcar_twin` derives wheel angles from body twist and integrates them. Never feed
+them back into state estimation. The gimbal *is* real: `/servo_s1`/`/servo_s2` are
+commanded angles onto `jq1_Joint`/`jq2_Joint`.
+
+**Drive wheel animation from `/odom_raw`, not `/odom`.** On a stand the EKF correctly
+reports ~0 yaw (the IMU reads zero because the body really isn't rotating) while the
+wheels spin at 1 rad/s. Using `/odom` would freeze the twin's wheels on the bench. Base
+pose still comes from the EKF's TF, so both stay correct either way.
 
 Measured geometry (not guessed): wheel radius **0.024 m** from `zq_Link.STL`,
-`lx=0.0475`, `ly=0.0675` from the URDF joint origins.
+`ly=0.0675` from the URDF joint origins.
+
+A validation dataset lives at `MicroROS-assets/bags/twin_dataset` (git-ignored, 52 s,
+regenerate with `tools/twin_motion_sequence.py`). Its odometry is **not** physically
+meaningful — wheels off the ground means no traction — so use it for twin work, never for
+odometry accuracy or mapping.
 
 ## Repo layout
 
