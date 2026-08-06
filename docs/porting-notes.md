@@ -504,26 +504,60 @@ This project pins **v5.4.1 + component branch `jazzy`**.
 | `d3fcd35` | Drop vendor cruft | backup/duplicate nav params, 4 unreferenced stale maps |
 | `4abc2ab` | Remove `yahboomcar_robot2.urdf` | unreferenced, 16/18 mesh refs missing |
 
-## scipy is unusable on this machine (numpy ABI mismatch)
+## Python environment: scipy/numpy ABI mismatch (RESOLVED) and the venv policy
 
-`scipy.spatial`, `scipy.optimize`, `scipy.linalg` and `scipy.stats` all raise:
+**Symptom, now fixed.** `scipy.spatial`, `scipy.optimize`, `scipy.linalg` and
+`scipy.stats` all raised `ValueError: numpy.dtype size changed, may indicate binary
+incompatibility. Expected 96 from C header, got 88 from PyObject`. `import scipy`
+succeeded (warning only); every compiled submodule failed.
 
+**Cause.** A pip-installed **numpy 2.2.1** in `~/.local/lib/python3.12/site-packages`
+shadowed apt's **1.26.4**, while apt's **scipy 1.11.4** is compiled against the numpy 1.x
+ABI. Nothing in `~/.local` declared a numpy dependency, so it was effectively orphaned —
+`pptx`, `pyfingerprint`, `pyserial` and `xlsxwriter` all live there and none needs numpy.
+
+**Fix applied.** `pip install --user --break-system-packages "scipy>=1.14"`, giving
+scipy 1.18.0 next to numpy 2.2.1 in `~/.local`. PEP 668 blocks a plain `--user` install
+on Ubuntu 24.04 — the flag only writes to `~/.local` and leaves apt's scipy on disk, so
+it reverses with `pip uninstall scipy`.
+
+Verified after: rclpy, ROS messages, `rosbag2_py` and `tf2_ros` all import; 96 tests
+across the three packages pass; the car remained reachable.
+
+**Why it mattered.** scipy's `cKDTree` makes scan matching **6.1x faster** — mean 110 to
+18 ms, p95 485 to 43 ms on real 355-point scans. That is the difference between needing
+decimation plus a time budget to hold 12 Hz, and running full resolution at the sensor's
+own rate. Measured live afterwards: `/odom_laser` publishes at **12.503 Hz**, matching
+every scan.
+
+`yahboomcar_localization` uses `cKDTree` when it imports and a numpy brute-force
+fallback when it does not, with a test asserting the two agree exactly. The fallback is
+not decoration: it is what let the package work while scipy was broken.
+
+### Policy: use the venv, do not pip-install into user or system scope
+
+A venv exists at **`~/.venvs/microros`**, created with `--system-site-packages` so rclpy
+and ROS messages still resolve:
+
+```bash
+source ~/.venvs/microros/bin/activate
 ```
-ValueError: numpy.dtype size changed, may indicate binary incompatibility.
-            Expected 96 from C header, got 88 from PyObject
-```
 
-Cause: a pip-installed **numpy 2.2.1** in `~/.local/lib/python3.12/site-packages` shadows
-the apt **numpy 1.26.4**, while apt's **scipy 1.11.4** is compiled against the numpy 1.x
-ABI. `import scipy` succeeds (it only warns); every compiled submodule fails.
+Two things about it are worth knowing before relying on it:
 
-Not fixed here, because it is not clear what pulled numpy 2.x in and downgrading could
-break that. Two options if it becomes blocking:
+- **Debian's `dist-packages` is not on the venv path by default.** `--system-site-packages`
+  adds `/usr/lib/python3.12/site-packages`, but apt's Python packages actually live in
+  `/usr/lib/python3/dist-packages`, so `import yaml` — and therefore `import rclpy` —
+  failed until a `debian-dist-packages.pth` was added to the venv's site-packages.
+- **Adding that path pulls in apt's numpy 1.26.4**, which then shadowed the venv's own
+  numpy and broke the venv's scipy 1.18 in exactly the same way as the original bug. The
+  venv therefore has its own numpy installed so the pair is self-consistent.
 
-- `pip install --user "scipy>=1.14"` — additive, shadows apt scipy the same way numpy is
-  already shadowed. Lowest risk.
-- Remove the pip numpy so apt's 1.26.4 is used again — but find out what needs 2.x first.
+- **`ros2 run` and launch files use the system interpreter**, so a node started that way
+  does not see the venv unless it is activated in that shell. The venv protects ad-hoc
+  tooling more than it protects ROS nodes, which is why the system-scope scipy install
+  was done as well.
 
-`yahboomcar_localization` deliberately depends on numpy only, and implements its own
-nearest-neighbour search, so it is unaffected. Anything else reaching for scipy will hit
-this.
+**Rule for future work in this repo: no `pip install` into user or system scope.** Use
+the venv. The original break came from exactly that, and it silently disabled scipy for
+everything on the machine, not just this project.

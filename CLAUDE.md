@@ -163,6 +163,22 @@ against an int is always False.
 LED status: 300 ms = config window · 1 s = connecting to agent · 50 ms = micro-ROS
 error · 2 fast blinks per 3 s = normal · 100 ms = low battery (car will not drive).
 
+## Python environment
+
+**Do not `pip install` into user or system scope.** A venv exists at
+`~/.venvs/microros` (`--system-site-packages`, plus a `.pth` for Debian's
+`/usr/lib/python3/dist-packages` and its own numpy). Use it:
+
+```bash
+source ~/.venvs/microros/bin/activate
+```
+
+A pip numpy in `~/.local` once shadowed apt's and silently broke **every compiled scipy
+submodule** machine-wide (`spatial`, `optimize`, `linalg`, `stats`). Resolved by
+installing a matching `scipy>=1.14`, and worth avoiding a second time — see
+[`docs/porting-notes.md`](docs/porting-notes.md). Note `ros2 run` uses the *system*
+interpreter regardless of the venv, so ROS node dependencies must be satisfied there.
+
 ## ESP-IDF
 
 Pinned to **v5.4.1** at `~/esp/v5.4.1/esp-idf`, with `micro_ros_espidf_component`
