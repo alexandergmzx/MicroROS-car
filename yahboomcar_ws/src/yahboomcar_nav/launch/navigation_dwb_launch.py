@@ -13,8 +13,10 @@ def generate_launch_description():
 
     use_sim_time = LaunchConfiguration('use_sim_time', default='false')
     namespece = LaunchConfiguration('namespece', default='')
+    # Was hardcoded to /home/yahboom/yahboomcar_ws/..., the path inside Yahboom's own
+    # VM image, so the default map resolved to nothing on any other machine.
     map_yaml_path = LaunchConfiguration(
-        'maps', default=os.path.join('/home/yahboom/yahboomcar_ws/src/yahboomcar_nav', 'maps', 'yahboom_map.yaml')) 
+        'maps', default=os.path.join(package_path, 'maps', 'yahboom_map.yaml'))
     nav2_param_path = LaunchConfiguration('params_file', default=os.path.join(
         package_path, 'params', 'dwb_nav_params.yaml'))
 

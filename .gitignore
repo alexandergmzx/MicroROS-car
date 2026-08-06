@@ -30,3 +30,7 @@ Thumbs.db
 
 # rosbag recordings — large and regenerable
 MicroROS-assets/bags/
+
+# Isaac Sim import artifacts (regenerable via tools/urdf_to_usd.py)
+yahboomcar_ws/src/yahboomcar_twin/usd/MicroROS/
+yahboomcar_ws/src/yahboomcar_twin/usd/*_import_report.txt
