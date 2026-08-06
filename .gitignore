@@ -34,3 +34,5 @@ MicroROS-assets/bags/
 # Isaac Sim import artifacts (regenerable via tools/urdf_to_usd.py)
 yahboomcar_ws/src/yahboomcar_twin/usd/MicroROS/
 yahboomcar_ws/src/yahboomcar_twin/usd/*_import_report.txt
+yahboomcar_ws/src/yahboomcar_twin/usd/twin_scene.usd
+yahboomcar_ws/src/yahboomcar_twin/usd/*_report.txt
