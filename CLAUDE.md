@@ -242,12 +242,34 @@ commanded angles onto `jq1_Joint`/`jq2_Joint`.
 reports ~0 yaw (the IMU reads zero because the body really isn't rotating) while the
 wheels spin at 1 rad/s. Using `/odom` would freeze the twin's wheels on the bench.
 
-⚠️ **The twin does NOT synchronise chassis pose.** An earlier version of this file
-claimed base pose came from the EKF's TF. That was false: the Isaac graph contains only
-a joint-state subscriber and an articulation controller, and nothing subscribes to
-`/odom` or `/tf`. The twin animates joints and nothing else. Making it a real twin needs
-a `ROS2SubscribeTransformTree` node driving the base prim — designed, not built. See
-`docs/handoff-audit.md`.
+**Chassis pose sync now exists**, in [`tools/verify_twin.py`](tools/verify_twin.py) —
+verified tracking a 5-waypoint square to 0 mm / 0.0°, with both negative controls
+(`--no-tf`, `--drop-test`) confirmed to exit nonzero. It supersedes the older claim that
+the twin animates joints only, which was true of `isaac_twin_setup.py` and still is.
+
+Four things cost real time here:
+
+- **`rclpy` cannot be imported into Isaac's Python.** Isaac runs 3.11, Jazzy builds rclpy
+  for 3.12 — an ABI mismatch, not a path problem. Everything ROS-side must go through
+  `isaacsim.ros2.bridge` (C++, carries its own ROS 2, and *does* share a DDS graph with
+  system ROS 2 — a clock published from Isaac shows up in `ros2 topic list`). Test
+  fixtures therefore run as separate system-python processes.
+- **`ROS2SubscribeTransformTree` does not work for this robot.** Five configurations were
+  tried and the chassis moved in none. The URDF produces no `base_footprint` prim — only
+  `base_link`, which is itself the articulation root — so the published
+  `odom → base_footprint` frame has nothing to bind to. Use the **generic
+  `ROS2Subscriber`** with `nav_msgs/msg/Odometry` instead: it exposes every message field
+  as a readable output attribute, so Python reads the pose and authors the transform.
+- **`kinematicEnabled` and `SingleArticulation` are mutually exclusive.** A kinematic body
+  leaves the dynamic set, and the articulation view then fails with *"Pattern
+  /World/Robot/base_link did not match any rigid bodies"*. To freeze the twin, set scene
+  gravity to 0 via `sim.get_physics_context().set_gravity(0.0)`.
+- **Do not apply `PhysxRigidBodyAPI` at runtime.** It is a schema change that invalidates
+  the physics tensor view, and the next `get_world_pose()` dies inside
+  `get_root_transforms()`.
+
+Settle under gravity *before* freezing, or the robot floats at its import height (0.307 m
+instead of the correct 0.045 m ride height) while tracking poses perfectly.
 
 Measured geometry (not guessed): wheel radius **0.024 m** from `zq_Link.STL`,
 `ly=0.0675` from the URDF joint origins.
