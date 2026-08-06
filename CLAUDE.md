@@ -183,6 +183,18 @@ is the intended manager.
 
 ## Safety
 
+**Lidar odometry** (`yahboomcar_localization`) gives a movement estimate independent of
+the wheels — the only one this robot has, since encoders, gyro and accelerometer all
+accumulate their own opinion. It reports geometry **degeneracy** as a first-class output
+and withholds estimates the geometry cannot support. `tools/sensor_agreement.py`
+cross-checks all three witnesses from a bag; on the wheels-off-ground dataset it reports
+92% slip, and it caught a **dead gyro channel** (exactly zero across 1256 samples) that a
+filter would have fused as a confident measurement. See
+[`docs/sensor-fusion-research.md`](docs/sensor-fusion-research.md) — which also records
+that the vendor `ekf.yaml` double-counts pose+twist, and that a bare 4×4 m room is
+**well conditioned** for scan matching (median isotropy 0.914), contrary to what I
+predicted before measuring it.
+
 `yahboomcar_safety` limits `/cmd_vel_raw` against `/scan` and republishes `/cmd_vel`.
 **Coverage is partial by design** — the vendor course nodes still publish `/cmd_vel`
 directly and are unprotected. Read [`docs/safety-case.md`](docs/safety-case.md) before

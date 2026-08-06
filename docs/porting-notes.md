@@ -503,3 +503,27 @@ This project pins **v5.4.1 + component branch `jazzy`**.
 | `8201f80` | Import `yahboomcar_ws` unmodified | baseline to diff every later fix against |
 | `d3fcd35` | Drop vendor cruft | backup/duplicate nav params, 4 unreferenced stale maps |
 | `4abc2ab` | Remove `yahboomcar_robot2.urdf` | unreferenced, 16/18 mesh refs missing |
+
+## scipy is unusable on this machine (numpy ABI mismatch)
+
+`scipy.spatial`, `scipy.optimize`, `scipy.linalg` and `scipy.stats` all raise:
+
+```
+ValueError: numpy.dtype size changed, may indicate binary incompatibility.
+            Expected 96 from C header, got 88 from PyObject
+```
+
+Cause: a pip-installed **numpy 2.2.1** in `~/.local/lib/python3.12/site-packages` shadows
+the apt **numpy 1.26.4**, while apt's **scipy 1.11.4** is compiled against the numpy 1.x
+ABI. `import scipy` succeeds (it only warns); every compiled submodule fails.
+
+Not fixed here, because it is not clear what pulled numpy 2.x in and downgrading could
+break that. Two options if it becomes blocking:
+
+- `pip install --user "scipy>=1.14"` — additive, shadows apt scipy the same way numpy is
+  already shadowed. Lowest risk.
+- Remove the pip numpy so apt's 1.26.4 is used again — but find out what needs 2.x first.
+
+`yahboomcar_localization` deliberately depends on numpy only, and implements its own
+nearest-neighbour search, so it is unaffected. Anything else reaching for scipy will hit
+this.
