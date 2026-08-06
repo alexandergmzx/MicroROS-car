@@ -21,8 +21,12 @@ a reviewable diff against it.
 | B · **Agent compatibility gate** | ✅ **PASSED** (over serial) |
 | B · Board provisioning for WiFi-UDP | ✅ done — `IZZI_5052.5`, agent `192.168.1.123:8090` |
 | B · Full bringup (imu_filter + EKF + TF) | ✅ working — after fixing a vendor bug |
-| B · Teleop drive test | ⏸ needs the car on the floor |
-| B · Mapping, navigation | ⏸ next |
+| B · Nav2 params ported to Jazzy | ✅ all nodes configure (4 breakages fixed) |
+| C · Isaac Sim 6.0.1 + URDF→USD | ✅ 6 movable joints imported |
+| C · Twin joint_state bridge | ✅ built, IK unit tested |
+| B · Teleop drive test + bag capture | ⏸ **needs the car powered on** |
+| C · Twin driven live from the car | ⏸ needs the bag or the live car |
+| B · Cartographer mapping | ⏸ needs the car |
 
 ## ✅ The agent compatibility gate: PASSED
 
@@ -143,6 +147,88 @@ the single-robot launch now does. They got it right in one place and wrong in th
 
 Not verified: the multi-machine launches, which need two robots.
 
+## Nav2 on Jazzy — four breaking changes (corrects an earlier claim)
+
+An earlier entry here said the Nav2 params "load without rejection". That was
+**too strong, and wrong in the part that matters**: parameter *declaration* succeeded,
+but plugin loading and lifecycle configuration did not. Running the vendor's
+`navigation_dwb_launch.py` against Jazzy's Nav2 1.3.12 surfaced four separate breakages:
+
+| # | Symptom | Cause | Fix |
+|---|---|---|---|
+| 1 | `class nav2_navfn_planner/NavfnPlanner does not exist` | Humble's `pkg/Class` plugin naming; Jazzy uses C++ `::` | 32 names across 6 files, incl. `nav2_recoveries`→`nav2_behaviors` |
+| 2 | `ID [ComputePathToPose] already registered`, container died (exit -6) | Jazzy auto-loads standard BT nodes; re-declaring double-registers | removed 47 `plugin_lib_names` entries across 4 files |
+| 3 | `parameter 'observation_sources' is not initialized` | `collision_monitor` is new in Jazzy's bringup | added a block; `min_height` 0.05 not the reference 0.15 |
+| 4 | `Charging dock plugins not given!` | `docking_server` also new, aborts without `dock_plugins` | minimal block, never exercised |
+
+On #3, the reference `min_height: 0.15` would have **discarded this robot's entire scan** —
+`laser_frame` sits only ~0.129 m above `base_footprint` (`radar_Joint` z=0.0789 above
+`base_link`, itself 0.05 above `base_footprint`). A default copied without checking the
+robot's geometry would have produced a collision monitor that silently saw nothing.
+
+Also fixed: `navigation_dwb_launch.py` hardcoded the default map to
+`/home/yahboom/yahboomcar_ws/...` — the path inside Yahboom's own VM image, so it
+resolved to nothing on any other machine.
+
+**Result:** all eleven nodes now reach `inactive` (configured). Activation stops at
+`transform from base_link to odom did not become available`, which needs the robot
+running — the expected hardware limit, not a port bug.
+
+## Isaac Sim digital twin
+
+**Isaac Sim 6.0.1** installed (binary workstation build, 13.0 GB download, MD5 verified,
+~27 GB installed). It runs on the **RTX 5070 Ti** — detected as `sm_120` Blackwell with
+CUDA 12.9 — which needed ≥5.1.0, so 6.0.1 was the right pick.
+
+Two install notes:
+
+- Extraction hits ext4's 255-character filename limit on a file under `tests/doc_snippets/`.
+  Re-run with `-x 'tests/*'`; nothing in the runtime depends on it.
+- `isaac-sim.compatibility_check.sh` is an interactive GUI tool and simply hangs when run
+  headless. It is not a validity check in that context — use a headless `SimulationApp`
+  instead.
+
+### URDF → USD
+
+[`tools/urdf_to_usd.py`](../tools/urdf_to_usd.py) converts headless. Three things cost
+real time and are worth knowing:
+
+- **The API changed in 6.0.1.** The old `from isaacsim.asset.importer.urdf import _urdf`
+  plus the `URDFParseAndImportFile` kit command are gone, replaced by a class-based
+  `URDFImporter` / `URDFImporterConfig`. Note `usd_path` is a **directory**, not a file.
+- **The importer extension is not enabled** in the default headless experience;
+  `enable_extension('isaacsim.asset.importer.urdf')` is required or the import silently
+  does nothing.
+- **Isaac's carb logger swallows `print()`** once `SimulationApp` starts. A failed run
+  therefore looks like a silent success: exit 0, no output, no USD. The tool writes its
+  report to a file for exactly this reason — that is what finally surfaced the real
+  `ImportError`.
+
+Result: all 8 joints imported, **all 6 movable joints present** (`zq/yq/yh/zh_Joint` as
+`PhysicsRevoluteJoint`, `jq1/jq2_Joint` for the gimbal), with `imu_Joint` and
+`radar_Joint` correctly preserved as `PhysicsFixedJoint` (`merge_fixed_joints=False`).
+Geometry lands in a payload structure (`payloads/geometries.usd`, 3.9 MB), which is why a
+plain top-level traversal reports zero meshes — payloads are not loaded by default.
+
+### The bridge
+
+[`yahboomcar_twin`](../yahboomcar_ws/src/yahboomcar_twin/) publishes `/joint_states` for
+the twin. The gap it closes: **the firmware exposes no wheel encoders**, so wheel angles
+are derived from body twist by mecanum IK and integrated. They are **visual only** and
+must never re-enter state estimation; the node says so on startup. The gimbal is real —
+`/servo_s1` and `/servo_s2` are commanded angles onto `jq1`/`jq2_Joint`.
+
+Geometry is measured, not guessed: **wheel radius 0.024 m** from the bounding box of
+`zq_Link.STL` (48 mm diameter; matching X and Z extents confirm rotation about Y), and
+`lx=0.0475`, `ly=0.0675` from the URDF joint origins.
+
+IK verified by direct unit test (no ROS timing): `+vx` rolls all four forward, rotation
+gives all four a shared joint sign, and strafe gives the LF+RR against RF+LR diagonal.
+Every sign is a parameter, since direction cannot be confirmed until the sim renders.
+
+`description_launch.py` gained `use_joint_state_publisher`; its placeholder publisher
+emits zeros and would otherwise interleave with the bridge on `/joint_states`.
+
 ## Headline result
 
 **Yahboom's 11 workspace packages _compile_ on Jazzy with zero source changes.** Building
@@ -252,11 +338,10 @@ Recorded honestly, since the earlier plan budgeted real time against them:
   (349 lines) already uses the modern layout — `behavior_server`, `smoother_server`,
   `velocity_smoother`, `robot_model_type: "nav2_amcl::DifferentialMotionModel"` — i.e.
   late-Humble, close to Jazzy. `default_nav_to_pose_bt_xml` is already commented out.
-  The predicted delta was `plugin_lib_names` (line 55). **Disproved:** with Jazzy's
-  nav2 1.3.12 installed, `bt_navigator` and `controller_server` both start against
-  `dwb_nav_params.yaml` with no parameter rejection at all.
-  *Scope of that claim:* it proves the params are **accepted**, not that navigation
-  behaves correctly — full validation needs the robot, a map and live TF.
+  The predicted delta was `plugin_lib_names` (line 55). **That prediction was right and
+  my later "disproved" note was wrong** — see the Nav2 section above. Nodes *starting*
+  is not the same as plugins *loading*; `plugin_lib_names` did break, along with three
+  other things.
 - **"Launch files are the largest risk surface."** Wrong. 111 `launch` / 42 `launch_ros`
   imports, and not one Jazzy API break among them.
 - **"`declare_parameter` without a default will bite."** No bare calls exist.
