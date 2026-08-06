@@ -26,7 +26,8 @@ a reviewable diff against it.
 | C · Twin joint_state bridge | ✅ built, IK unit tested |
 | B · Motion test + bag capture | ✅ done — `twin_dataset`, 52 s, 6708 msgs |
 | C · Twin bridge verified on real data | ✅ wheels + gimbal track correctly |
-| C · Twin rendered in Isaac Sim | ⏸ next — needs the OmniGraph wiring |
+| C · Twin rendered in Isaac Sim | ✅ articulates and tracks from ROS |
+| B · Floor tests (UMBmark, mapping, nav) | ⏸ protocol ready, needs the floor |
 | B · Cartographer mapping | ⏸ needs the car |
 
 ## ✅ The agent compatibility gate: PASSED
@@ -193,6 +194,35 @@ radian (−60..60° → −1.047..+1.047 rad).
 **Dataset caveat:** with wheels off the ground there is no traction, so `/odom_raw`
 reports travel that never happened. Fine for animating a twin — that is its purpose —
 but the bag is **not** valid for judging odometry accuracy or for mapping.
+
+## Isaac Sim twin — working, and the trap that cost the most time
+
+`tools/isaac_twin_setup.py` builds the scene (robot referenced, ground, light, ROS
+OmniGraph) and `tools/isaac_twin_verify.py` proves it moves. Verified against
+`twin_dataset`: wheels 4.62–4.69 rad, `jq1` **1.995 rad** for a commanded 2.094,
+`jq2` **1.371** for 1.396 — the shortfall is ordinary drive lag.
+
+**The trap: `OnPlaybackTick`, and so the entire ROS graph, is driven by the application
+update loop — not by physics stepping.** A `sim.step(render=False)` loop advances physics
+while the graph never ticks, the subscriber receives nothing, and every joint reads
+exactly `0.000`. That is indistinguishable from a wrong topic name, a domain-id mismatch
+or bad wiring, which is why it was worth isolating rather than guessing at. `app.update()`
+in the loop is the fix.
+
+Ruled out along the way, in order: USD serialization (an in-process build failed
+identically), a missing ROS environment (sourcing Jazzy changed nothing), and absent
+publishers (`/joint_states` confirmed at 24.5 Hz throughout). The decisive diagnostic was
+reading the subscriber's *own output attribute* — 0 joint names placed the break upstream
+of the articulation.
+
+Two secondary findings:
+
+- **The importer applies `PhysicsDriveAPI` to all six joints but writes no gain values**,
+  so stiffness defaults to zero and a position drive exerts no force. Gains are set in the
+  scene layer so the regenerable import stays untouched.
+- **A "did it move at all" check is too weak.** The first verification passed while the
+  joints were merely settling under gravity. It now compares against what the recording
+  actually commands.
 
 ## Nav2 on Jazzy — four breaking changes (corrects an earlier claim)
 
