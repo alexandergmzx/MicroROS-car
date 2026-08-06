@@ -24,8 +24,9 @@ a reviewable diff against it.
 | B · Nav2 params ported to Jazzy | ✅ all nodes configure (4 breakages fixed) |
 | C · Isaac Sim 6.0.1 + URDF→USD | ✅ 6 movable joints imported |
 | C · Twin joint_state bridge | ✅ built, IK unit tested |
-| B · Teleop drive test + bag capture | ⏸ **needs the car powered on** |
-| C · Twin driven live from the car | ⏸ needs the bag or the live car |
+| B · Motion test + bag capture | ✅ done — `twin_dataset`, 52 s, 6708 msgs |
+| C · Twin bridge verified on real data | ✅ wheels + gimbal track correctly |
+| C · Twin rendered in Isaac Sim | ⏸ next — needs the OmniGraph wiring |
 | B · Cartographer mapping | ⏸ needs the car |
 
 ## ✅ The agent compatibility gate: PASSED
@@ -146,6 +147,52 @@ the single-robot launch now does. They got it right in one place and wrong in th
 `imu_filter` would not have bound the vendor params *even if* it had loaded them.
 
 Not verified: the multi-machine launches, which need two robots.
+
+## ⚠️ The car is differential, NOT mecanum — corrects the twin design
+
+Measured from a scripted motion run with the car elevated (`tools/twin_motion_sequence.py`,
+recorded to `MicroROS-assets/bags/twin_dataset`):
+
+| commanded (vx, vy, wz) | `/odom_raw` vx | vy | wz |
+|---|---|---|---|
+| (0.15, 0, 0) | **0.170** | 0.000 | 0.126 |
+| (−0.15, 0, 0) | **0.167** | 0.000 | 0.095 |
+| **(0, ±0.15, 0)** | **0.000** | **0.000** | **0.000** |
+| (0, 0, ±0.8) | ~0.01 | 0.000 | **1.04 / 1.01** |
+| (0.105, 0.105, 0.4) | 0.123 | 0.000 | 0.473 |
+
+**A pure strafe produces exactly zero on every axis — the motors never run.** Forward and
+yaw track their commands closely. The firmware ignores `linear.y`.
+
+I had assumed mecanum from the `Mcnamu_driver_X3` executable in `yahboomcar_bringup`
+(*McNamu* = Mecanum). That was wrong: the vendor package ships drivers for several
+chassis variants (`Mcnamu_driver_X3`, `Ackman_driver_R2`, …) and the executable's
+existence says nothing about which one this board runs. **The firmware is the authority.**
+`yahboomcar_twin` now uses differential IK by default, with `mecanum: true` retained for
+the X3 variant.
+
+### `/odom_raw` vs `/odom` for driving the twin
+
+With the car on a stand, `/odom` (EKF) reports yaw rate ≈ **0.03** while `/odom_raw` says
+**1.04**. That is the EKF working *correctly*, not a bug: `/imu` angular velocity is
+0.000 throughout, because the elevated body genuinely is not rotating, and the filter
+rightly trusts the IMU over free-spinning wheels.
+
+Consequence for the twin: **wheel animation must come from `/odom_raw`**, or the wheels
+stand still on the bench while the real ones spin. Base pose still comes from the EKF's
+`odom`→`base_footprint` TF, so both remain correct on a stand and when driving. The
+bridge defaults to `/odom_raw` for this reason.
+
+### Twin bridge verified end-to-end
+
+Replaying the bag through the bridge: all four wheels rotate (78.7 rad left, 86.5 rad
+right — differing because the run includes rotation), same-side wheels agree to **0.000
+rad** as the differential model requires, and `jq1_Joint` tracks `/servo_s1` to the exact
+radian (−60..60° → −1.047..+1.047 rad).
+
+**Dataset caveat:** with wheels off the ground there is no traction, so `/odom_raw`
+reports travel that never happened. Fine for animating a twin — that is its purpose —
+but the bag is **not** valid for judging odometry accuracy or for mapping.
 
 ## Nav2 on Jazzy — four breaking changes (corrects an earlier claim)
 
