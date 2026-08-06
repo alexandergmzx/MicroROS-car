@@ -72,9 +72,34 @@ def generate_launch_description():
                    'base_link', 'imu_frame'],
     )
 
+    # ADDED: the lidar had no transform under bringup.
+    #
+    # /scan arrives stamped `laser_frame`, but that frame appears NOWHERE in the URDF --
+    # the description defines `radar_Link` instead -- and the only publishers of
+    # base_link -> laser_frame are the nav and mapping launches. So running bringup on
+    # its own left the robot with no transform to its own lidar, and anything trying to
+    # place a scan in the robot frame had nothing to work from.
+    #
+    # The offset is copied verbatim from the vendor's own nav launches
+    # (yahboomcar_nav/launch/navigation_dwb_launch.py and the two map_* launches) so the
+    # two agree rather than introducing a third opinion.
+    #
+    # NOTE the vendor's own numbers disagree with the URDF about height: radar_Joint puts
+    # the lidar at z = 0.0789 m, this static TF at z = 0.094079 m, a 15 mm difference.
+    # Irrelevant to planar scan matching, which ignores z entirely; NOT irrelevant to
+    # anything reasoning in 3D. Unresolved, and recorded rather than silently picked.
+    base_link_to_laser_tf_node = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='base_link_to_laser',
+        arguments=['-0.0046412', '0', '0.094079', '0', '0', '0',
+                   'base_link', 'laser_frame'],
+    )
+
     return LaunchDescription([
         imu_filter_node,
         ekf_node,
         base_link_to_imu_tf_node,
+        base_link_to_laser_tf_node,
         description_launch,
     ])

@@ -69,6 +69,13 @@ read into a member that is never checked, so `sendTransform` is unconditional.
 
 Node name: `/YB_Car_Node`.
 
+**This robot has NO CAMERA.** The list above is the whole sensor suite: wheel encoders,
+a 6-axis IMU, and a 2D lidar. There is no image topic in the firmware contract and none
+on the live robot. That rules out visual odometry, AprilTag or ArUco localisation,
+camera-based Nav2 costmaps, visual servoing and anything else in the vision family — and
+it is why `cv2` / `image_geometry` is left broken by the numpy 2 ABI change rather than
+fixed. Course PDFs that show a camera belong to a different Yahboom variant.
+
 ## Hard constraints
 
 - **The factory firmware cannot be rebuilt.** Yahboom ships `.bin` only, no source.
@@ -206,6 +213,12 @@ not assume `~/esp/esp-idf` is what its metadata claims. `eim` (`~/.espressif/eim
 is the intended manager.
 
 ## Safety
+
+**The vendor EKF believes the wheels, measured.** On the stand with the body held still,
+`ekf.yaml` reported **2239 mm** of travel against a true 0 — tracking the commanded wheel
+distance to 0.5%, because it fuses wheel pose *and* twist and nothing in it observes the
+world. `ekf_corrected.yaml` (twist only, IMU rate only, plus `/odom_laser`) reported
+**6 mm**. Run it with `tools/ekf_ab_test.py`. Still unvalidated in real motion.
 
 **Lidar odometry** (`yahboomcar_localization`) gives a movement estimate independent of
 the wheels — the only one this robot has, since encoders, gyro and accelerometer all
