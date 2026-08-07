@@ -274,7 +274,11 @@ comment pointing at `slam_toolbox_launch.py`.
 > — declaring something impossible before trying it — is the point of keeping a log.
 
 After these, **Nav2 navigated for the first time**: (0.05, −0.05) → (0.62, 0.00) against a
-goal of (0.80, 0.00), 177 mm final error, peak 0.26 m/s. See
+goal of (0.80, 0.00), peak 0.26 m/s. The 177 mm "final error" originally recorded here
+is **RETRACTED**: the position came from `/odom` (frame `odom`) and the goal was in `map`,
+which differ by SLAM's live correction, and the action status was never checked, so an
+ABORTED goal would have counted as a pass. Nav2 did navigate; the accuracy is unmeasured
+until nav2_smoke.py is re-run. See
 [`simulation-guide.md`](simulation-guide.md).
 
 On #3, the reference `min_height: 0.15` would have **discarded this robot's entire scan** —

@@ -178,8 +178,9 @@ start the node by hand, you have to do that yourself.
 
 Save a map, then navigate against it. **The suite does not execute these three** — they
 need a map that does not exist yet, and `navigation_dwb_launch.py` never exits. This
-sequence was run by hand against the simulator and Nav2 reached its goal to 177 mm; that
-is a measurement, not a test that re-runs:
+sequence was run by hand against the simulator. **The 177 mm result previously quoted
+here is retracted**: it compared an `odom`-frame pose against a `map`-frame goal and never
+checked the action status. Nav2 did navigate; how closely is unmeasured until re-run:
 
 ```bash test:skip
 ros2 run nav2_map_server map_saver_cli -f my_map
@@ -297,7 +298,7 @@ before the suite was trusted.
 | Safety governor + deadman | **measured on hardware** — stops a dead publisher in 693–762 ms |
 | Firmware command watchdog | **does not exist**, measured three ways |
 | SLAM (`slam_toolbox` and gmapping) | **both map in simulation**; gmapping was wrongly written off |
-| Nav2, RViz | **run in simulation**; Nav2 reaches goals to 177 mm |
+| Nav2, RViz | **run in simulation**; goal accuracy RETRACTED, awaiting re-measurement |
 | Lidar odometry | works on bags and on the elevated car; **never run on a moving robot** |
 | Corrected EKF config | **bench-validated under pure slip** (6 mm vs the vendor's 2239 mm); untested in motion |
 | Isaac twin | chassis pose tracked to 0 mm / 0.0°; lidar now on-contract except a 20%-fast `/scan` |
