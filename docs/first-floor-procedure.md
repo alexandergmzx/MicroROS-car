@@ -72,6 +72,16 @@ If you do not see both lines, stop.
 ./tools/measure_braking.py --calibrate
 ```
 
+**A fresh calibration is now required before any braking run.** The tool refuses to
+record runs when the active calibration is short (< 1 m), curved (> 5°), lacking a gyro
+record, or has an implausible `k`. Warning was not enough: every run subtracts
+`k × run-up` from a tape total, so a 5% error in `k` puts 5% of the *run-up* — far longer
+than the stop — straight into the stopping distance. A 1.8 m run-up at 5% is 90 mm of
+error on a stop of perhaps 50 mm.
+
+The five calibrations recorded on 2026-08-06 all predate the gyro check and are therefore
+rejected. Redo one.
+
 Motors stay off. Push the car by hand along a measured edge and enter the tape distance.
 This is the only way to learn the odometry scale without traction or braking involved,
 and every later run depends on it — the tool refuses to record runs without it.
@@ -136,15 +146,42 @@ Each step is earned by the previous one, and the gate is *prediction*, not survi
 | 4 | 0.20 m/s | measured stop inside the **envelope** predicted at step 3 |
 | 5 | 0.30 m/s | envelope still holds at 0.20 |
 
-**Three distinct, well-spread speeds are required before the fit means anything.** Over a
-narrow low range, `T_stop` and `a` cannot be separated: an audit demonstrated that 0.5 mm
-of systematic measurement bias moved fitted `a` from 1.0 to 2.5 m/s² *while leaving
-essentially zero residual*. A good-looking fit is not evidence. `--fit` therefore reports
-`identifiable: False` until the speed spread is adequate, and prints a bias sweep showing
-how far ±1 mm moves the answer.
+**The fit must pass every validity check, not just have enough speeds.** A later audit
+fed the tool stopping distances that *decreased* with speed and got `identifiable: True`
+with `T_stop = 5.109 s`; and a set giving `T_stop = −0.295 s`, also `identifiable: True`.
+Neither is a hard case — both are impossible — and the earlier check had no opinion,
+because it tested the number and spread of speeds and treated those as sufficient.
+
+`--fit` now reports each condition by name and refuses unless all hold:
+
+| check | why |
+|---|---|
+| ≥ 3 distinct speeds, ≥ 2.5× spread | `T_stop` and `a` cannot be separated otherwise |
+| ≥ 3 runs at every speed | a mean of one run is not a mean |
+| `T_stop > 0` | the robot does not brake before being told to |
+| `a > 0` and finite | otherwise it is not a stopping model |
+| distance rises with speed | **a faster robot cannot stop shorter** |
+| ≥ 90% of bootstrap fits physical | if the data cannot pin the sign, nothing is identified |
+| lower confidence bound on `a` above zero | — |
+
+**No envelope is produced at all from a fit that fails.** A number derived from impossible
+data is worse than no number, because it will be used.
+
+Systematic bias remains the subtler trap: 0.5 mm of it moved fitted `a` from 1.0 to 2.5
+*while leaving essentially zero residual*. A good-looking fit is not evidence, so the bias
+sweep is printed and folded into the envelope.
 
 **Size against the conservative envelope, never the point estimate.** The envelope is the
-95th percentile of the bootstrap prediction plus a 100 mm margin.
+worst of three things plus a 100 mm margin:
+
+- the 95th percentile of the bootstrap prediction, over **physical samples only**;
+- the worst fit across the systematic-bias sweep, which the bootstrap cannot see;
+- **the worst stopping distance actually observed at or below that speed.**
+
+That last one needs no theory and cannot be argued with: a model may not predict a stop
+shorter than one that has already happened. It is what catches a bad envelope even when
+everything else has gone wrong — the audit produced a "conservative" 33 mm figure at
+0.20 m/s from data whose own worst observed stop was 50 mm.
 
 "It stopped" is not the gate. A model that predicts correctly can be trusted at a speed
 you have not yet tried; one that merely stopped cannot, and 0.30 m/s is exactly where
