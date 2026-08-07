@@ -123,6 +123,13 @@ domain where `YB_Car_Node` is answering.
 Isaac replaces only the **firmware**, exactly as the 2D robot does, so the real bringup,
 the governor, SLAM and Nav2 all sit on top of it unchanged.
 
+**Driving feel**: linear tracks to ~105 % up to 0.5 m/s (66 % at 1.0 — front-drive
+traction limit); yaw tracks ~98 % up to 1.0 rad/s and saturates near 1.2. The wheels are
+analytic cylinders with a low-friction rear pair (a stated modelling choice — PhysX has
+no anisotropic friction), and yaw commands carry measured slip-compensation feedforward,
+as real skid-steer firmware does. Full investigation trail in
+[`docs/handoff-audit.md`](docs/handoff-audit.md).
+
 ⚠️ **`/scan`'s 12 Hz is CALIBRATED, not derived.** The RTX lidar emits a measured 72
 messages per second of *render* time and ignores the `scanRateBaseHz = 12` authored on its
 prim and confirmed by readback — nobody has explained that number. Rendering 10 times a
@@ -382,6 +389,10 @@ built yet:
   measured facts to build on: the governor passes reverse at −0.10 m/s even when
   forward is blocked, and a wedged robot escaped 688 mm in 8 s of commanded reverse.
 - **Obstacle avoider** — beyond the governor's stop/slow: actually going around.
+- **SLAM quality on Isaac sessions** — field report: the RViz view of SLAM against the
+  Isaac backend is "the worst semi-functional thing I have seen on RViz". Untriaged:
+  could be map quality (the calibrated 12 Hz scan pacing, odometry drift under the new
+  mass), display config, or slam_toolbox tuning. Deferred by Alex's call.
 
 `./tools/simctl teleop` is the supported way to drive the simulator by hand meanwhile.
 
