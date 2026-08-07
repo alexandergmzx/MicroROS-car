@@ -291,7 +291,7 @@ Run any of them with `--help`.
 
 ## Tests
 
-165 of them, none needing hardware — 80 safety, 48 localization, 21 simulator,
+170 of them, none needing hardware — 84 safety, 48 localization, 22 simulator,
 16 twin, plus the braking-provenance regressions. `colcon test` additionally reports
 **125 failures out of 315** (`colcon test-result --all`; the count drifts a few between
 runs) — **all** vendor lint, copyright and style in upstream packages, with zero
@@ -342,7 +342,7 @@ before the suite was trusted.
 | Nav2, RViz | **run in simulation**; goal accuracy RETRACTED, awaiting re-measurement |
 | Lidar odometry | works on bags and on the elevated car; **never run on a moving robot** |
 | Corrected EKF config | **bench-validated under pure slip** (6 mm vs the vendor's 2239 mm); untested in motion |
-| Isaac twin | chassis pose tracked to 0 mm / 0.0°; lidar now on-contract except a 20%-fast `/scan` |
+| Isaac twin | pose tracking verified against **generated fixtures only** (0 mm / 0.0°); no live-robot run exists, and `isaac_twin_setup.py` is KNOWN BROKEN |
 | **Stopping distance** | **NOT MEASURED** — the gate on all speed work |
 | Odometry accuracy | linear scale ~0.4%; angular unresolved |
 | Gyro | **intermittently faulty**; check before every session |
@@ -404,7 +404,7 @@ every command in the README ran and succeeded.
 
 The **12 executed** include the whole simulator lifecycle — `simctl start`, a patrol
 driving the robot, `sensor_health.py`, `estop`, both SLAM launches, and `simctl stop` —
-plus the unit-test suites (165 tests).
+plus the unit-test suites (170 tests).
 
 The **5 hardware-only** are the micro-ROS agent, the rotate-window sensor check, the two
 real-robot launches, and the serial board reset. Each is labelled where it appears, and
@@ -417,5 +417,5 @@ GPU startup each, verified by hand instead — see the Isaac note above), `simct
 instead), and this suite itself, which would recurse.
 
 What this proves is that the commands run — not that their output is right. The
-behavioural claims are the 165 unit tests and the measurements written up in
+behavioural claims are the 170 unit tests and the measurements written up in
 [`docs/`](docs/). A green suite means the README is not lying about what executes.

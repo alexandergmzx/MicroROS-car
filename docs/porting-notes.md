@@ -672,9 +672,9 @@ The four first-party packages are clean:
 
 | package | tests | failures |
 |---|---:|---:|
-| `yahboomcar_safety` | 80 | 0 |
+| `yahboomcar_safety` | 84 | 0 |
 | `yahboomcar_localization` | 48 | 0 |
-| `yahboomcar_sim` | 21 | 0 |
+| `yahboomcar_sim` | 22 | 0 |
 | `yahboomcar_twin` | 16 | 0 |
 
 **Deliberately not fixed.** Reformatting vendor source to satisfy `ament_copyright` would
