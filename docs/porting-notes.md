@@ -650,7 +650,8 @@ prefer apt. The two pip installs in this project each fixed a specific, verified
 
 ## CI test result, categorised (2026-08-07)
 
-`colcon test` reports **315 tests, 121 failures, 5 skipped**, which looks alarming and is
+`colcon test` reports **315 tests, ~125 failures, 5 skipped** (the count drifts a few
+between runs; an audit measured 125 where an earlier run said 121), which looks alarming and is
 not. Every failure is inherited lint or style debt in VENDOR-derived packages. Confirmed
 by parsing the xunit output rather than by assertion:
 

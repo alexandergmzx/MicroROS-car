@@ -282,9 +282,12 @@ Run any of them with `--help`.
 ## Tests
 
 165 of them, none needing hardware — 80 safety, 48 localization, 21 simulator,
-16 twin. A further 121 `colcon test` failures are **all** vendor lint and copyright
-in upstream packages, with zero functional failures; the breakdown is in
-[`docs/porting-notes.md`](docs/porting-notes.md) so a new one is visible against it.
+16 twin, plus the braking-provenance regressions. `colcon test` additionally reports
+**125 failures out of 315** (`colcon test-result --all`; the count drifts a few between
+runs) — **all** vendor lint, copyright and style in upstream packages, with zero
+functional failures. The invariant to check is not the number but the category: every
+failing pytest case is `test_copyright`/`test_flake8`/`test_pep257`, and the rest is
+cpplint/uncrustify/xmllint. Breakdown in [`docs/porting-notes.md`](docs/porting-notes.md).
 
 ```bash test:auto
 python3 -m pytest yahboomcar_ws/src/yahboomcar_safety/test/ -q
