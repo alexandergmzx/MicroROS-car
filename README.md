@@ -231,6 +231,7 @@ Run any of them with `--help`.
 | `isaac_twin_verify.py`, `verify_twin.py` | does the twin follow a real pose? Nonzero when not |
 | `twin_motion_sequence.py` | regenerate the twin validation bag |
 | `check_isaac_contract.py` | does a backend really publish the firmware contract? |
+| `check_odom_properties.py` | does `/odom_raw` behave like encoders — signed, and showing slip? |
 
 **Safety and measurement**
 
@@ -255,12 +256,16 @@ Run any of them with `--help`.
 | `lidar_view.py` | quick lidar visualisation |
 | `nav2_smoke.py` | send Nav2 a goal, assert it is reached |
 | `test_readme.py` | executes every command in this file |
+| `_cmd_vel_safety.py` | shared guards: refuse hardware, always zero on exit (imported, not run) |
 
 ---
 
 ## Tests
 
-143 of them, none needing hardware — 74 safety, 48 localization, 21 simulator:
+165 of them, none needing hardware — 80 safety, 48 localization, 21 simulator,
+16 twin. A further 121 `colcon test` failures are **all** vendor lint and copyright
+in upstream packages, with zero functional failures; the breakdown is in
+[`docs/porting-notes.md`](docs/porting-notes.md) so a new one is visible against it.
 
 ```bash test:auto
 python3 -m pytest yahboomcar_ws/src/yahboomcar_safety/test/ -q
@@ -272,6 +277,10 @@ python3 -m pytest yahboomcar_ws/src/yahboomcar_localization/test/ -q
 
 ```bash test:auto
 python3 -m pytest yahboomcar_ws/src/yahboomcar_sim/test/ -q
+```
+
+```bash test:auto
+python3 -m pytest yahboomcar_ws/src/yahboomcar_twin/test/ -q
 ```
 
 And the suite that checks this file — `skip`, because a suite that ran itself would
@@ -334,13 +343,13 @@ before the suite was trusted.
      either way. -->
 
 ```text
-20 commands: 11 executed by this suite, 5 hardware-only, 4 skipped
+21 commands: 12 executed by this suite, 5 hardware-only, 4 skipped
 every command in the README ran and succeeded.
 ```
 
-The **11 executed** include the whole simulator lifecycle — `simctl start`, a patrol
+The **12 executed** include the whole simulator lifecycle — `simctl start`, a patrol
 driving the robot, `sensor_health.py`, `estop`, both SLAM launches, and `simctl stop` —
-plus the three unit-test suites (143 tests).
+plus the unit-test suites (165 tests).
 
 The **5 hardware-only** are the micro-ROS agent, the rotate-window sensor check, the two
 real-robot launches, and the serial board reset. Each is labelled where it appears, and
@@ -350,5 +359,5 @@ The **4 skipped** are the three map-save-and-navigate commands, which need a map
 not exist yet and a launch that never returns, and this suite itself, which would recurse.
 
 What this proves is that the commands run — not that their output is right. The
-behavioural claims are the 143 unit tests and the measurements written up in
+behavioural claims are the 165 unit tests and the measurements written up in
 [`docs/`](docs/). A green suite means the README is not lying about what executes.

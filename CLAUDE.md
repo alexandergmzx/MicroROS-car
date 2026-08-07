@@ -351,6 +351,22 @@ subscriber: 360 beams at 1.0000°, −180.0…179.0°, 0.120–8.000 m, `laser_f
 to the 2D sim — plus `/odom_raw` 11.0 Hz, `/imu` 25.0 Hz with `orientation_covariance[0] =
 −1` and accel_z 9.800 ± 0.0127, `/battery` 8.3 V.
 
+**`/odom_raw` is ENCODER-derived, from the articulation's joint velocities** — not from
+the physics engine's ground-truth pose, which is what it used to be. That matters more
+than it sounds: ground-truth odometry has no slip at all, so an EKF or scan matcher
+tested against it passes for the wrong reason. Measured after the fix: odometry claimed
+1.134 m while ground truth moved 0.003 m against a wall — **99.8% slip**, the same
+wheels-versus-world disagreement the real robot shows on its stand (92%). Reverse also
+reads negative now; `hypot()` had made every direction positive. Check both with
+`tools/check_odom_properties.py`.
+
+Isaac also publishes **`/sim/ground_truth`**, as the 2D sim does. It is not part of the
+firmware contract and nothing in the stack subscribes — it exists so a test can score
+odometry against truth. It doubles as the marker that identifies the Isaac backend as a
+simulator at all, because **the Isaac backend advertises no ROS nodes**:
+`isaacsim.ros2.bridge`'s OmniGraph publishes without creating discoverable named nodes,
+so a `get_node_names()` hardware guard cannot see it.
+
 ⚠️ **One deviation remains, so `simctl --backend isaac` still refuses**: `/scan` arrives at
 **14.4 Hz against the 12 Hz contract**. `ROS2RtxLidarHelper` publishes every rotation
 buffered since the last render, and the sensor rotates on the **renderer's** clock at a

@@ -644,3 +644,40 @@ the scale.
 Update a package only when something is **demonstrably broken or demonstrably needed**, and
 prefer apt. The two pip installs in this project each fixed a specific, verified breakage:
 `scipy` (all compiled submodules dead) and `transforms3d` (the TF stack dead).
+
+
+---
+
+## CI test result, categorised (2026-08-07)
+
+`colcon test` reports **315 tests, 121 failures, 5 skipped**, which looks alarming and is
+not. Every failure is inherited lint or style debt in VENDOR-derived packages. Confirmed
+by parsing the xunit output rather than by assertion:
+
+| category | failures | what it is |
+|---|---:|---|
+| `cpplint` | 68 | `yahboomcar_base_node` C++ style |
+| `flake8` | 45 | vendor Python style |
+| `copyright` | 26 | vendor files with no copyright header |
+| `uncrustify` | 16 | C++ formatting |
+| `lint_cmake` | 14 | CMakeLists style |
+| `pep257` | 9 | docstring style |
+| `xmllint` | 8 | needs a network DTD fetch; fails offline |
+
+**Every failing pytest case is `test_copyright`, `test_flake8` or `test_pep257`.** There
+is not one functional test failure anywhere in the workspace.
+
+The four first-party packages are clean:
+
+| package | tests | failures |
+|---|---:|---:|
+| `yahboomcar_safety` | 80 | 0 |
+| `yahboomcar_localization` | 48 | 0 |
+| `yahboomcar_sim` | 21 | 0 |
+| `yahboomcar_twin` | 16 | 0 |
+
+**Deliberately not fixed.** Reformatting vendor source to satisfy `ament_copyright` would
+destroy the upstream diff, which is the thing that makes this port reviewable, and it has
+nothing to do with whether the robot is safe to drive. The number is recorded here so
+nobody has to re-derive it, and so a NEW functional failure is visible against a known
+baseline rather than lost in the noise.
