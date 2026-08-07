@@ -344,7 +344,37 @@ verified tracking a 5-waypoint square to 0 mm / 0.0°, with both negative contro
 (`--no-tf`, `--drop-test`) confirmed to exit nonzero. It supersedes the older claim that
 the twin animates joints only, which was true of `isaac_twin_setup.py` and still is.
 
-Four things cost real time here:
+**Isaac now publishes the firmware contract**, via `sim_runner.py --ros`: `/scan`,
+`/odom_raw`, `/imu`, `/battery`, driven by `/cmd_vel`, at realtime ×1.00. The arena's RTX
+lidar is authored and parameter-verified by `build_arena.py`. Measured by an external
+subscriber: 360 beams at 1.0000°, −180.0…179.0°, 0.120–8.000 m, `laser_frame` — identical
+to the 2D sim — plus `/odom_raw` 11.0 Hz, `/imu` 25.0 Hz with `orientation_covariance[0] =
+−1` and accel_z 9.800 ± 0.0127, `/battery` 8.3 V.
+
+⚠️ **One deviation remains, so `simctl --backend isaac` still refuses**: `/scan` arrives at
+**14.4 Hz against the 12 Hz contract**. `ROS2RtxLidarHelper` publishes every rotation
+buffered since the last render, and the sensor rotates on the **renderer's** clock at a
+fixed **72 Hz**, ignoring the `scanRateBaseHz = 12` authored on the prim and confirmed by
+readback. Measured: 1.2 scans/render at `rendering_dt` 1/60, 6.0 at 1/12 — exactly 5× for
+5×, so pinning `rendering_dt` makes it worse. Rendering at 10 Hz would land on 12 Hz but
+calibrates against an unexplained constant, so it is left visible instead.
+
+**The RTX lidar has four traps, each of which looks like success.** All are handled in
+[`tools/build_arena.py`](tools/build_arena.py), and `--break-lidar` is the negative control:
+
+- **`IsaacSensorCreateRtxLidar` returns `ok=True` for a config name it cannot find**, then
+  hands back a generic **128-channel 3D** lidar. It only `carb.log_warn`s, and Isaac's
+  logger swallows that. Never trust the config name — author every parameter and read it back.
+- **The JSON profiles under `profileBaseFolder` are ignored.** That is the deprecated
+  camera-based path; Isaac 5.1 drives RTX lidars from `omni:sensor:Core:*` **prim
+  attributes**. A JSON config was written, confirmed inert, and deleted.
+- **`channelId` is 1-based.** A `0` gives *"Malformed model parameter update"* and the
+  plugin then **keeps the previous profile**, so the sensor silently stays 3D.
+- **`IsaacComputeRTXLidarFlatScan` refuses to run unless every elevation is zero**
+  (*"Lidar prim is not a 2D Lidar"*), so a 3D default publishes nothing and presents as a
+  dead topic rather than an error.
+
+Four more things cost real time here:
 
 - **`rclpy` cannot be imported into Isaac's Python.** Isaac runs 3.11, Jazzy builds rclpy
   for 3.12 — an ABI mismatch, not a path problem. Everything ROS-side must go through

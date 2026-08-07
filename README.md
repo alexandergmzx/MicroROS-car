@@ -88,16 +88,19 @@ domain where `YB_Car_Node` is answering.
 
 | | 2D sim (`yahboomcar_sim`) | Isaac | the floor |
 |---|---|---|---|
-| Publishes the firmware contract | yes | **not yet — no ROS bridge** | — |
+| Publishes the firmware contract | yes | **almost — `/scan` 20% fast** | — |
 | Physics and collisions | **none** | yes | yes |
 | Startup | ~40 s | ~90 s | — |
 | Good for | developing the stack | physics, appearance, the twin | **measuring the robot** |
 
-`simctl start --backend isaac` **refuses today, on purpose.** Isaac runs physics and the
-twin, but `build_arena.py` has no lidar prim and `sim_runner.py` publishes nothing to ROS,
-so an Isaac-backed stack would come up with no `/scan` and SLAM, Nav2 and the governor
-would all wait silently. A backend that half-satisfies the firmware contract is worse than
-no backend, because every result taken from it stops transferring without saying so.
+`simctl start --backend isaac` **refuses today, on purpose.** Isaac now publishes the
+whole contract — `sim_runner.py --ros` gives `/scan`, `/odom_raw`, `/imu` and `/battery`
+and drives from `/cmd_vel` at realtime ×1.00, with the scan geometry exactly matching the
+2D sim. But `/scan` arrives at **14.4 Hz against the 12 Hz contract**: the RTX lidar
+rotates on the renderer's clock at a fixed 72 Hz and ignores the rate authored on the
+prim. A backend that half-satisfies the contract is worse than no backend, because every
+result taken from it stops transferring without saying so — so it stays refused until that
+is understood, not merely calibrated away.
 
 **Neither simulator can measure the robot.** No stopping distance, no odometry accuracy,
 no real latency — deadman timings in simulation are ~200 ms optimistic because there is no
@@ -221,11 +224,12 @@ Run any of them with `--help`.
 | tool | what it does |
 |---|---|
 | `urdf_to_usd.py` | headless URDF→USD, working around three importer changes in 6.0.1 |
-| `build_arena.py` | build the Isaac arena — **no lidar prim yet** |
-| `sim_runner.py` | drive Isaac physics; publishes nothing to ROS yet |
+| `build_arena.py` | build the Isaac arena, with a parameter-verified 2D RTX lidar |
+| `sim_runner.py` | drive Isaac physics; `--ros` publishes the firmware contract |
 | `isaac_twin_setup.py` | the OmniGraph that drives the twin's joints |
 | `isaac_twin_verify.py`, `verify_twin.py` | does the twin follow a real pose? Nonzero when not |
 | `twin_motion_sequence.py` | regenerate the twin validation bag |
+| `check_isaac_contract.py` | does a backend really publish the firmware contract? |
 
 **Safety and measurement**
 
@@ -296,7 +300,7 @@ before the suite was trusted.
 | Nav2, RViz | **run in simulation**; Nav2 reaches goals to 177 mm |
 | Lidar odometry | works on bags and on the elevated car; **never run on a moving robot** |
 | Corrected EKF config | **bench-validated under pure slip** (6 mm vs the vendor's 2239 mm); untested in motion |
-| Isaac twin | chassis pose tracked to 0 mm / 0.0°; **no lidar**, so it cannot feed SLAM yet |
+| Isaac twin | chassis pose tracked to 0 mm / 0.0°; lidar now on-contract except a 20%-fast `/scan` |
 | **Stopping distance** | **NOT MEASURED** — the gate on all speed work |
 | Odometry accuracy | linear scale ~0.4%; angular unresolved |
 | Gyro | **intermittently faulty**; check before every session |
