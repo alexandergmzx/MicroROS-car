@@ -36,6 +36,11 @@ which is why the first sessions run slowly enough to walk the car down.
       battery this robot has ever had. The 7.4 V gate leaves margin above the 7.0 V
       floor, because a pack that sags under motor load is how you get a brownout
       mid-run, and mid-run a brownout looks exactly like a fault.
+- [ ] **Sensor health passes.** `./tools/sensor_health.py` — exits nonzero on a stuck
+      channel, and this robot needs it: **the gyro is dead in roughly two thirds of runs**,
+      publishing an exact `0.000000` that reads as "not rotating" rather than as broken.
+      A power cycle has recovered it. Without a live gyro, calibration cannot be witnessed
+      and the braking gate will refuse to record runs.
 - [ ] **Gyro settled** — car on the ground, powered, stationary 5 s before anything moves.
 - [ ] **Lidar unobstructed.** The governor stops on *stale* data but trusts *wrong* data;
       a partly blocked scanner is its worst input.

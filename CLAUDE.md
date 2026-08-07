@@ -102,6 +102,15 @@ fixed. Course PDFs that show a camera belong to a different Yahboom variant.
   `docker ps -a | grep micro-ros-agent` then `docker stop <id>`.
 - **`ROS_DOMAIN_ID` must match the board** (set via `config_robot.py`) or `ros2 node list`
   silently returns nothing. Range 0–101.
+- **The gyro is INTERMITTENTLY DEAD — check it before every session.** It publishes
+  `0.000000` on all three axes with zero variance, which is not a quiet sensor but a
+  broken one, and it reads as *"the robot is not rotating"* — a confident zero any filter
+  will fuse. Measured across the 2026-08-06 bags: **dead in 4 of 6**, live in two, with
+  live and dead runs minutes apart. The accelerometer stays live throughout (gravity
+  reads correctly on z), so it is the gyro specifically. A power cycle has recovered it.
+  Run `./tools/sensor_health.py` (exits nonzero on a stuck channel) before any session;
+  it is also why `measure_braking.py --calibrate` refuses to certify a push it cannot
+  witness as straight.
 - **The IMU is 6-axis, not 9** — TDK InvenSense ICM-42670-P, gyro + accel, **no
   magnetometer**. Run `imu_filter_madgwick` with `use_mag: false`. Absolute yaw drifts
   with nothing to correct it; that is expected, not a bug to chase.
