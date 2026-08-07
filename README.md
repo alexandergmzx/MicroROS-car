@@ -66,7 +66,19 @@ count of stale `/dev/shm/fastrtps*` segments that silently block new DDS partici
 ./tools/simctl status
 ```
 
-Drive an already-running simulation, or stop one domain explicitly:
+Drive it yourself, with the same keys the Yahboom course PDFs teach —
+`u i o / j k l / m , .`, `q/z` for speed. This runs the **vendor's own**
+`yahboom_keyboard` node, unmodified; if the governor is up the keys are automatically
+routed through it (`/cmd_vel_raw`), exactly as `safe_teleop_launch.py` does on the real
+robot. Interactive — it reads your terminal — so the test suite cannot press its keys;
+verified instead by driving keys through a pty: `i` moved ground truth 0.798 m forward,
+`,` 0.297 m back, with the governor in the loop:
+
+```bash test:skip
+./tools/simctl teleop
+```
+
+Or let it drive itself, or stop one domain explicitly:
 
 ```bash test:longrunning
 ./tools/simctl patrol
@@ -343,6 +355,25 @@ before the suite was trusted.
 
 ---
 
+## Roadmap (owner: Alex)
+
+The behaviour layer is being developed by hand from here — these are deliberately **not**
+built yet:
+
+- **Patrol development** — current state: shared hardware guard (the old private check
+  could not see the Isaac backend), stuck detection on ground truth, scan-aware recovery,
+  1.0 m default legs. Stuck detection and recovery were verified live against Isaac; the
+  1.0 m leg is **unverified**.
+- **Calibration test** — exercising `measure_braking.py --calibrate` end to end.
+- **Un-stucker** — detect wheels turning while the body is not, then get out. Two
+  measured facts to build on: the governor passes reverse at −0.10 m/s even when
+  forward is blocked, and a wedged robot escaped 688 mm in 8 s of commanded reverse.
+- **Obstacle avoider** — beyond the governor's stop/slow: actually going around.
+
+`./tools/simctl teleop` is the supported way to drive the simulator by hand meanwhile.
+
+---
+
 ## Coverage
 
 <!-- These numbers come from `./tools/test_readme.py`. If you edit a command block above,
@@ -350,7 +381,7 @@ before the suite was trusted.
      either way. -->
 
 ```text
-23 commands: 12 executed by this suite, 5 hardware-only, 6 skipped
+24 commands: 12 executed by this suite, 5 hardware-only, 7 skipped
 every command in the README ran and succeeded.
 ```
 
@@ -362,10 +393,11 @@ The **5 hardware-only** are the micro-ROS agent, the rotate-window sensor check,
 real-robot launches, and the serial board reset. Each is labelled where it appears, and
 the suite fails if one of them is *not* labelled.
 
-The **6 skipped** are the three map-save-and-navigate commands (they need a map that does
+The **7 skipped** are the three map-save-and-navigate commands (they need a map that does
 not exist yet and a launch that never returns), the two `--backend isaac` forms (~90 s of
-GPU startup each, verified by hand instead — see the Isaac note above), and this suite
-itself, which would recurse.
+GPU startup each, verified by hand instead — see the Isaac note above), `simctl teleop`
+(interactive — the suite has no terminal to press its keys; verified through a pty
+instead), and this suite itself, which would recurse.
 
 What this proves is that the commands run — not that their output is right. The
 behavioural claims are the 165 unit tests and the measurements written up in
