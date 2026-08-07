@@ -1,11 +1,13 @@
-"""DOES NOT WORK ON ROS 2 JAZZY. Left unmodified on purpose.
+"""Gmapping SLAM. Works on Jazzy -- this header used to say it could not.
 
-This launch includes the `slam_gmapping` package, which does not exist on Jazzy -- it was
-never ported past Humble. Running it fails with a PackageNotFoundError before anything
-starts, so there is no partial behaviour to salvage.
+The original claim here was that `slam_gmapping` does not exist on Jazzy and that this
+launch fails with PackageNotFoundError before anything starts. That was wrong, and was
+written without trying it. `openslam_gmapping` built unmodified and `slam_gmapping` needed
+seven include lines moved from `.h` to `.hpp`; both are in the workspace and this launch
+runs. It is executed by tools/test_readme.py.
 
-The file is kept as-is so it stays diffable against upstream and so the course PDFs that
-reference it remain accurate about what Yahboom shipped. Use instead:
+The launch body below is still unmodified from upstream, so it stays diffable and the
+course PDFs referencing it remain accurate about what Yahboom shipped. Prefer:
 
     ros2 launch yahboomcar_nav slam_toolbox_launch.py        (recommended)
     ros2 launch yahboomcar_nav cartographer_slam_launch.py   (for comparison)

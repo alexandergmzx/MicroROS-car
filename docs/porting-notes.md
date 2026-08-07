@@ -268,6 +268,11 @@ tell. `slam_toolbox_launch.py` runs `nav2_lifecycle_manager` with `autostart` to
 `slam_gmapping` package, which was never ported past Humble. Left unmodified with a header
 comment pointing at `slam_toolbox_launch.py`.
 
+> **RETRACTED** — see "Gmapping is likely a write-off" below. `slam_gmapping` *was* ported,
+> in seven `.h`→`.hpp` include lines, and `map_gmapping_launch.py` launches on Jazzy. This
+> paragraph is left in place because it is what the log said at the time, and the mistake
+> — declaring something impossible before trying it — is the point of keeping a log.
+
 After these, **Nav2 navigated for the first time**: (0.05, −0.05) → (0.62, 0.00) against a
 goal of (0.80, 0.00), 177 mm final error, peak 0.26 m/s. See
 [`simulation-guide.md`](simulation-guide.md).

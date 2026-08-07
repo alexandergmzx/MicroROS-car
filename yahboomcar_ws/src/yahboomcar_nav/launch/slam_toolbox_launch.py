@@ -1,4 +1,4 @@
-"""Online SLAM with slam_toolbox. Replaces the vendor's dead gmapping path.
+"""Online SLAM with slam_toolbox. The default, and what tools/simctl starts.
 
     ros2 launch yahboomcar_nav slam_toolbox_launch.py
     ros2 launch yahboomcar_nav slam_toolbox_launch.py rviz:=true
@@ -9,9 +9,12 @@ transform. Either of these provides that:
     ros2 launch yahboomcar_sim  sim_bringup_launch.py      (no floor required)
     ros2 launch yahboomcar_bringup yahboomcar_bringup_launch.py
 
-WHY NOT map_gmapping_launch.py: it includes the `slam_gmapping` package, which does not
-exist on ROS 2 Jazzy. That launch cannot run here. It is left in place unmodified so it
-stays diffable against upstream and the course PDFs remain accurate.
+ABOUT map_gmapping_launch.py: this docstring used to say it "cannot run here" because
+`slam_gmapping` does not exist on Jazzy. That was wrong and was never tested. gmapping is
+ported and works -- against the simulator it scan-matched through 31 map updates and
+published an occupancy grid with 604 occupied cells. Prefer slam_toolbox anyway: it is
+lifecycle-managed and actively maintained, and gmapping is unmaintained upstream. But it
+is a working second opinion, not a dead path.
 
 JAZZY GOTCHA, and it costs a whole session to find the hard way: on Jazzy
 async_slam_toolbox_node is a MANAGED (lifecycle) node and comes up `unconfigured`. It
