@@ -88,19 +88,26 @@ domain where `YB_Car_Node` is answering.
 
 | | 2D sim (`yahboomcar_sim`) | Isaac | the floor |
 |---|---|---|---|
-| Publishes the firmware contract | yes | **almost — `/scan` 20% fast** | — |
+| Publishes the firmware contract | yes | yes (`/scan` rate is calibrated) | — |
 | Physics and collisions | **none** | yes | yes |
 | Startup | ~40 s | ~90 s | — |
 | Good for | developing the stack | physics, appearance, the twin | **measuring the robot** |
 
-`simctl start --backend isaac` **refuses today, on purpose.** Isaac now publishes the
-whole contract — `sim_runner.py --ros` gives `/scan`, `/odom_raw`, `/imu` and `/battery`
-and drives from `/cmd_vel` at realtime ×1.00, with the scan geometry exactly matching the
-2D sim. But `/scan` arrives at **14.4 Hz against the 12 Hz contract**: the RTX lidar
-rotates on the renderer's clock at a fixed 72 Hz and ignores the rate authored on the
-prim. A backend that half-satisfies the contract is worse than no backend, because every
-result taken from it stops transferring without saying so — so it stays refused until that
-is understood, not merely calibrated away.
+```bash test:skip
+./tools/simctl start --backend isaac              # a window opens; ~90 s
+./tools/simctl start --backend isaac --no-isaac-gui
+```
+
+Isaac replaces only the **firmware**, exactly as the 2D robot does, so the real bringup,
+the governor, SLAM and Nav2 all sit on top of it unchanged.
+
+⚠️ **`/scan`'s 12 Hz is CALIBRATED, not derived.** The RTX lidar emits a measured 72
+messages per second of *render* time and ignores the `scanRateBaseHz = 12` authored on its
+prim and confirmed by readback — nobody has explained that number. Rendering 10 times a
+second is what lands `/scan` on 12 Hz given it. The rate is right for a reason that is not
+understood, and it will drift if anything changes render timing, so
+`./tools/check_isaac_contract.py` before trusting any timing taken from an Isaac session.
+`--slip` is a 2D-simulator knob and is ignored here: Isaac has real contact physics.
 
 **Neither simulator can measure the robot.** No stopping distance, no odometry accuracy,
 no real latency — deadman timings in simulation are ~200 ms optimistic because there is no
