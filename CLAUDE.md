@@ -367,17 +367,34 @@ simulator at all, because **the Isaac backend advertises no ROS nodes**:
 `isaacsim.ros2.bridge`'s OmniGraph publishes without creating discoverable named nodes,
 so a `get_node_names()` hardware guard cannot see it.
 
-⚠️ **One deviation remains, so `simctl --backend isaac` still refuses**: `/scan` arrives at
-**14.4 Hz against the 12 Hz contract**. `ROS2RtxLidarHelper` publishes every rotation
-buffered since the last render, and the sensor rotates on the **renderer's** clock at a
-fixed **72 Hz**, ignoring the `scanRateBaseHz = 12` authored on the prim and confirmed by
-readback. Measured at two render steps, and both fit
-`messages/s = 72 × renders/s × rendering_dt` exactly: 14.4 Hz at `rendering_dt` 1/60,
-72.0 Hz at 1/12. Two hypotheses were tested and **eliminated** — `fullScan=True` changed
-the rate by nothing (its "point cloud type only" note is accurate, and each message
-carries 286/360 finite returns, so these are full revolutions rather than partials), and
-pinning `rendering_dt` made it six times worse. Rendering at 10 Hz would land on 12 Hz but
-encodes the unexplained 72 rather than fixing it, so it is left visible instead.
+```bash
+./tools/simctl start --backend isaac              # a window opens, ~90 s
+./tools/simctl start --backend isaac --no-isaac-gui
+```
+
+`--backend` defaults to **`2d`**, so plain `simctl start` has never launched Isaac — the
+2D robot starts in ~40 s, needs no GPU and is what the stack was developed against.
+
+⚠️ **`/scan`'s rate is CALIBRATED, not derived.** `ROS2RtxLidarHelper` emits a measured
+**72 messages per second of RENDER time** and ignores the `scanRateBaseHz = 12` authored
+on the prim and confirmed by readback. Both measurements fit
+`messages/s = 72 × renders/s × rendering_dt` exactly — 14.4 Hz at `rendering_dt` 1/60,
+72.0 Hz at 1/12 — so `sim_runner.py` renders `SCAN_HZ / (72 × rendering_dt)` = 10 times a
+second to land on 12. Measured result: `/scan` 12.9, `/odom_raw` 11.1, `/imu` 25.1,
+`/battery` 1.0 Hz. **The rate is right for a reason nobody has explained, and it will
+drift if anything changes render timing** — run `./tools/check_isaac_contract.py` before
+trusting a timing result from an Isaac session.
+
+Two hypotheses were tested and **eliminated**: `fullScan=True` changed the rate by nothing
+(its "point cloud type only" note is accurate, and each message carries 286/360 finite
+returns, so these are full revolutions rather than partials), and pinning `rendering_dt`
+made it six times worse.
+
+⚠️ **Every `ROS2Publish*` node defaults `inputs:timeStamp` to 0.0.** Unset, `/imu` and
+`/odom_raw` carry a zero stamp, `imu_filter_madgwick` refuses to update orientation at all
+("The IMU message time stamp is zero"), and the EKF gets no fused attitude — `/odom` never
+appears. `sim_runner.py` stamps them with wall clock, since nothing here sets
+`use_sim_time`.
 
 **The RTX lidar has four traps, each of which looks like success.** All are handled in
 [`tools/build_arena.py`](tools/build_arena.py), and `--break-lidar` is the negative control:

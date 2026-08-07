@@ -350,7 +350,7 @@ before the suite was trusted.
      either way. -->
 
 ```text
-21 commands: 12 executed by this suite, 5 hardware-only, 4 skipped
+23 commands: 12 executed by this suite, 5 hardware-only, 6 skipped
 every command in the README ran and succeeded.
 ```
 
@@ -362,8 +362,10 @@ The **5 hardware-only** are the micro-ROS agent, the rotate-window sensor check,
 real-robot launches, and the serial board reset. Each is labelled where it appears, and
 the suite fails if one of them is *not* labelled.
 
-The **4 skipped** are the three map-save-and-navigate commands, which need a map that does
-not exist yet and a launch that never returns, and this suite itself, which would recurse.
+The **6 skipped** are the three map-save-and-navigate commands (they need a map that does
+not exist yet and a launch that never returns), the two `--backend isaac` forms (~90 s of
+GPU startup each, verified by hand instead — see the Isaac note above), and this suite
+itself, which would recurse.
 
 What this proves is that the commands run — not that their output is right. The
 behavioural claims are the 165 unit tests and the measurements written up in
