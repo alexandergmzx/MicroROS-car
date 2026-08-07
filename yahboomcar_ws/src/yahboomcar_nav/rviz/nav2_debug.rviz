@@ -1,0 +1,203 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /Global Options1
+        - /TF1
+      Splitter Ratio: 0.5
+    Tree Height: 700
+  - Class: rviz_common/Views
+    Name: Views
+  - Class: nav2_rviz_plugins/Navigation 2
+    Name: Navigation 2
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.5
+      Plane Cell Count: 12
+      Color: 160; 160; 164
+      Reference Frame: <Fixed Frame>
+
+    # ---- what the robot IS -------------------------------------------------------
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Enabled: true
+      Description Topic:
+        Value: /robot_description
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+      Alpha: 0.8
+
+    # The TF tree is the first thing to break and the last thing anyone checks.
+    # map -> odom comes from SLAM/AMCL, odom -> base_footprint from the EKF, and the
+    # static ones from bringup. A gap anywhere makes Nav2 fail in a way that looks
+    # like a planner problem.
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+      Show Names: true
+      Show Axes: true
+      Show Arrows: false
+      Marker Scale: 0.3
+      Update Interval: 0
+
+    # ---- what the robot SEES -----------------------------------------------------
+    # BEST_EFFORT is essential: the firmware publishes sensor QoS, and a Reliable
+    # subscriber here shows an empty display with no error whatsoever.
+    - Class: rviz_default_plugins/LaserScan
+      Name: LaserScan
+      Enabled: true
+      Topic:
+        Value: /scan
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Best Effort
+      Size (m): 0.03
+      Style: Points
+      Color: 255; 85; 0
+      Color Transformer: FlatColor
+
+    # ---- the map -----------------------------------------------------------------
+    - Class: rviz_default_plugins/Map
+      Name: Map
+      Enabled: true
+      Topic:
+        Value: /map
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Alpha: 0.7
+      Color Scheme: map
+
+    # ---- Nav2 costmaps -----------------------------------------------------------
+    - Class: rviz_default_plugins/Map
+      Name: Global Costmap
+      Enabled: false
+      Topic:
+        Value: /global_costmap/costmap
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Alpha: 0.4
+      Color Scheme: costmap
+    - Class: rviz_default_plugins/Map
+      Name: Local Costmap
+      Enabled: true
+      Topic:
+        Value: /local_costmap/costmap
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Alpha: 0.5
+      Color Scheme: costmap
+
+    # ---- Nav2 plans --------------------------------------------------------------
+    - Class: rviz_default_plugins/Path
+      Name: Global Plan
+      Enabled: true
+      Topic:
+        Value: /plan
+        Reliability Policy: Reliable
+      Color: 0; 255; 0
+      Line Style: Lines
+    - Class: rviz_default_plugins/Path
+      Name: Local Plan
+      Enabled: true
+      Topic:
+        Value: /local_plan
+        Reliability Policy: Reliable
+      Color: 0; 170; 255
+      Line Style: Lines
+
+    # ---- the two odometry opinions, shown together -------------------------------
+    # This pair is specific to this robot and is the point of the fusion work: /odom is
+    # the EKF's fused estimate and /odom_laser is derived from the room. When they
+    # diverge, the wheels are slipping -- on the stand the wheels claimed 1.6 m while
+    # the lidar saw 0.128 m. Seeing them apart is seeing slip happen.
+    - Class: rviz_default_plugins/Odometry
+      Name: Odometry (EKF /odom)
+      Enabled: true
+      Topic:
+        Value: /odom
+        Reliability Policy: Reliable
+      Covariance:
+        Value: false
+      Keep: 100
+      Shape:
+        Color: 255; 255; 0
+        Head Length: 0.05
+        Head Radius: 0.03
+        Shaft Length: 0.1
+        Shaft Radius: 0.01
+        Value: Arrow
+    - Class: rviz_default_plugins/Odometry
+      Name: Odometry (lidar /odom_laser)
+      Enabled: true
+      Topic:
+        Value: /odom_laser
+        Reliability Policy: Reliable
+      Covariance:
+        Value: true
+      Keep: 100
+      Shape:
+        Color: 0; 255; 255
+        Head Length: 0.05
+        Head Radius: 0.03
+        Shaft Length: 0.1
+        Shaft Radius: 0.01
+        Value: Arrow
+
+    # ---- goal tooling ------------------------------------------------------------
+    - Class: rviz_default_plugins/PoseWithCovariance
+      Name: Initial Pose (AMCL)
+      Enabled: false
+      Topic:
+        Value: /initialpose
+    - Class: rviz_default_plugins/Pose
+      Name: Goal Pose
+      Enabled: true
+      Topic:
+        Value: /goal_pose
+      Color: 255; 25; 255
+      Shape: Arrow
+
+  Enabled: true
+  Global Options:
+    # `map` while SLAM or AMCL is running. If the map frame does not exist yet, RViz
+    # shows nothing at all and reports a TF error -- switch to `odom` to confirm the
+    # robot and scan are alive before blaming the navigation stack.
+    Fixed Frame: map
+    Background Color: 48; 48; 48
+    Frame Rate: 30
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic:
+        Value: /initialpose
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /goal_pose
+    - Class: rviz_default_plugins/Measure
+      Line color: 128; 128; 0
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      # The arena is 4x4 m, so a 6 m view shows the whole room with margin.
+      Scale: 120
+      Target Frame: <Fixed Frame>
+      X: 0
+      Y: 0
+      Angle: 0
+    Saved: ~
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 1000
+  Width: 1600
+  Hide Left Dock: false
+  Hide Right Dock: false

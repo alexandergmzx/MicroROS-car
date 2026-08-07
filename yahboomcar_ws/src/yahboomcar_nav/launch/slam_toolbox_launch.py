@@ -1,0 +1,71 @@
+"""Online SLAM with slam_toolbox. Replaces the vendor's dead gmapping path.
+
+    ros2 launch yahboomcar_nav slam_toolbox_launch.py
+    ros2 launch yahboomcar_nav slam_toolbox_launch.py rviz:=true
+
+Needs a robot -- real or simulated -- already publishing /scan and an odom -> base_footprint
+transform. Either of these provides that:
+
+    ros2 launch yahboomcar_sim  sim_bringup_launch.py      (no floor required)
+    ros2 launch yahboomcar_bringup yahboomcar_bringup_launch.py
+
+WHY NOT map_gmapping_launch.py: it includes the `slam_gmapping` package, which does not
+exist on ROS 2 Jazzy. That launch cannot run here. It is left in place unmodified so it
+stays diffable against upstream and the course PDFs remain accurate.
+
+JAZZY GOTCHA, and it costs a whole session to find the hard way: on Jazzy
+async_slam_toolbox_node is a MANAGED (lifecycle) node and comes up `unconfigured`. It
+reads its parameters, logs its stack size, and then sits there -- it never subscribes to
+/scan and never publishes /map, with no error anywhere. `ros2 topic info /scan` shows
+zero subscribers, which is the tell. It has to be driven through configure and activate,
+so nav2_lifecycle_manager is started here with autostart to do it. Without that this
+launch looks like it is working and produces nothing.
+
+Save the finished map with:
+    ros2 run nav2_map_server map_saver_cli -f <name>
+"""
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    nav_share = get_package_share_directory('yahboomcar_nav')
+    params = os.path.join(nav_share, 'params', 'slam_toolbox.yaml')
+    rviz_cfg = os.path.join(nav_share, 'rviz', 'nav2_debug.rviz')
+
+    args = [
+        DeclareLaunchArgument('params_file', default_value=params),
+        DeclareLaunchArgument('rviz', default_value='false'),
+    ]
+
+    slam = Node(
+        package='slam_toolbox',
+        executable='async_slam_toolbox_node',
+        name='slam_toolbox',
+        output='screen',
+        parameters=[LaunchConfiguration('params_file')],
+    )
+
+    # Drives slam_toolbox through configure -> activate. See the module docstring: without
+    # this the node starts, reads its config, and silently does nothing at all.
+    lifecycle = Node(
+        package='nav2_lifecycle_manager',
+        executable='lifecycle_manager',
+        name='lifecycle_manager_slam',
+        output='screen',
+        parameters=[{'autostart': True, 'node_names': ['slam_toolbox']}],
+    )
+
+    rviz = Node(
+        package='rviz2', executable='rviz2', name='rviz2',
+        arguments=['-d', rviz_cfg],
+        condition=IfCondition(LaunchConfiguration('rviz')),
+    )
+
+    return LaunchDescription(args + [slam, lifecycle, rviz])

@@ -1,3 +1,19 @@
+"""DOES NOT WORK ON ROS 2 JAZZY. Left unmodified on purpose.
+
+This launch includes the `slam_gmapping` package, which does not exist on Jazzy -- it was
+never ported past Humble. Running it fails with a PackageNotFoundError before anything
+starts, so there is no partial behaviour to salvage.
+
+The file is kept as-is so it stays diffable against upstream and so the course PDFs that
+reference it remain accurate about what Yahboom shipped. Use instead:
+
+    ros2 launch yahboomcar_nav slam_toolbox_launch.py        (recommended)
+    ros2 launch yahboomcar_nav cartographer_slam_launch.py   (for comparison)
+
+slam_toolbox is the maintained 2D SLAM in Jazzy and is what Nav2's own documentation
+assumes; cartographer_ros is also installed and reuses this package's own params/lds_2d.lua.
+See docs/porting-notes.md.
+"""
 from launch import LaunchDescription
 from launch_ros.actions import Node
 import os

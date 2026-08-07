@@ -224,7 +224,7 @@ Two secondary findings:
   joints were merely settling under gravity. It now compares against what the recording
   actually commands.
 
-## Nav2 on Jazzy — four breaking changes (corrects an earlier claim)
+## Nav2 on Jazzy — five breaking changes (corrects an earlier claim)
 
 An earlier entry here said the Nav2 params "load without rejection". That was
 **too strong, and wrong in the part that matters**: parameter *declaration* succeeded,
@@ -237,6 +237,40 @@ but plugin loading and lifecycle configuration did not. Running the vendor's
 | 2 | `ID [ComputePathToPose] already registered`, container died (exit -6) | Jazzy auto-loads standard BT nodes; re-declaring double-registers | removed 47 `plugin_lib_names` entries across 4 files |
 | 3 | `parameter 'observation_sources' is not initialized` | `collision_monitor` is new in Jazzy's bringup | added a block; `min_height` 0.05 not the reference 0.15 |
 | 4 | `Charging dock plugins not given!` | `docking_server` also new, aborts without `dock_plugins` | minimal block, never exercised |
+| 5 | `Aborting bringup` — see below | AMCL will not publish `map→odom` without an initial pose | `set_initial_pose: true` in `dwb_nav_params.yaml` |
+
+**Breakage 5 was only found once Nav2 was actually RUN**, which happened for the first
+time against the simulator. The first four were found by launching and reading errors;
+this one needs a robot, because AMCL cannot fail to localise until something asks it to.
+
+It reports itself four messages downstream of its cause, which is why it is worth writing
+out in full:
+
+```
+amcl:              AMCL cannot publish a pose or update the transform. Please set the initial pose...
+global_costmap:    Invalid frame ID "map" passed to canTransform ... frame does not exist
+global_costmap:    Failed to activate global_costmap because transform from base_link to map
+                   did not become available before timeout
+lifecycle_manager: Failed to change state for node: planner_server
+lifecycle_manager: Failed to bring up all requested nodes. Aborting bringup.
+```
+
+Nav2 then sits half-activated — `amcl`, `map_server`, `controller_server` active;
+`planner_server`, `bt_navigator`, `global_costmap` not — and nothing works. The costmap
+error is the loudest and the least useful.
+
+**Also on Jazzy: `slam_toolbox` is a lifecycle node** and comes up `unconfigured`. It
+reads its parameters, logs its stack size, then never subscribes to `/scan` or publishes
+`/map`, with no error anywhere. `ros2 topic info /scan` showing zero subscribers is the
+tell. `slam_toolbox_launch.py` runs `nav2_lifecycle_manager` with `autostart` to drive it.
+
+**And the vendor's `map_gmapping_launch.py` cannot work at all**: it includes the
+`slam_gmapping` package, which was never ported past Humble. Left unmodified with a header
+comment pointing at `slam_toolbox_launch.py`.
+
+After these, **Nav2 navigated for the first time**: (0.05, −0.05) → (0.62, 0.00) against a
+goal of (0.80, 0.00), 177 mm final error, peak 0.26 m/s. See
+[`simulation-guide.md`](simulation-guide.md).
 
 On #3, the reference `min_height: 0.15` would have **discarded this robot's entire scan** —
 `laser_frame` sits only ~0.129 m above `base_footprint` (`radar_Joint` z=0.0789 above

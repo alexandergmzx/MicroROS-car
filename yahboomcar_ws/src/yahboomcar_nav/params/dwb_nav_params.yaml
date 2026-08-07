@@ -21,6 +21,29 @@ amcl:
     max_particles: 2000
     min_particles: 500
     odom_frame_id: "odom"
+    # JAZZY BREAKAGE #5, and it aborts the ENTIRE bringup rather than degrading.
+    #
+    # AMCL does not publish map->odom until it has an initial pose. Without one:
+    #   amcl:            "AMCL cannot publish a pose or update the transform"
+    #   global_costmap:  "Invalid frame ID 'map' ... frame does not exist", then
+    #                    "Failed to activate global_costmap because transform from
+    #                     base_link to map did not become available before timeout"
+    #   lifecycle_manager: "Failed to bring up all requested nodes. Aborting bringup."
+    #
+    # So Nav2 comes up half-activated and NOTHING works, with the root cause four
+    # messages upstream of the failure that gets reported. Setting the pose here makes
+    # bringup deterministic instead of requiring someone to click "2D Pose Estimate" in
+    # RViz within the activation timeout.
+    #
+    # (0, 0) is where both the simulator and the real robot start: the map is built with
+    # the robot at the origin, so the map frame and the odom frame coincide at startup.
+    # Override on the real floor if the car is placed elsewhere.
+    set_initial_pose: true
+    initial_pose:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      yaw: 0.0
     pf_err: 0.05
     pf_z: 0.99
     recovery_alpha_fast: 0.0

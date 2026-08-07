@@ -250,6 +250,38 @@ packages, and every launch file parses without a single Jazzy API break. See
 dependency installation (needs sudo) and everything that requires the physical car,
 above all the agent compatibility gate.
 
+## Simulation, SLAM and Nav2
+
+`yahboomcar_sim` is a simulated robot that replaces the **firmware**, not the stack: it
+publishes the topic contract above at the real rates and QoS, so bringup, the EKF, the
+governor, the deadman, `laser_odometry`, SLAM, Nav2 and RViz all run against it
+**unmodified**. No `use_sim_time`, no simulation branch anywhere.
+
+```bash
+ros2 launch yahboomcar_sim sim_bringup_launch.py            # robot + real bringup
+ros2 launch yahboomcar_sim sim_bringup_launch.py slip:=1.0  # car on its stand
+ros2 launch yahboomcar_nav slam_toolbox_launch.py rviz:=true
+ros2 launch yahboomcar_nav navigation_dwb_launch.py maps:=/abs/path/map.yaml
+./tools/nav2_smoke.py --x 0.8 --y 0.0
+```
+
+It models the firmware's awkward parts deliberately — **no command watchdog**, strafe
+producing exactly zero, BEST_EFFORT QoS, an IMU with no orientation — so
+`tools/test_failsafe.py` reaches the *same verdict* against it as against the car.
+
+Two Jazzy traps found by running this, each of which would have cost a floor session:
+**`slam_toolbox` is a lifecycle node** that starts unconfigured and silently does nothing,
+and **AMCL will not publish `map→odom` without an initial pose**, which aborts the entire
+Nav2 bringup. Both fixed. See [`docs/simulation-guide.md`](docs/simulation-guide.md) and
+[`docs/rviz-guide.md`](docs/rviz-guide.md).
+
+**`map_gmapping_launch.py` cannot work on Jazzy** — `slam_gmapping` was never ported. Use
+`slam_toolbox_launch.py`.
+
+⚠️ **Simulation validates the stack, not the robot.** No stopping distance, no odometry
+accuracy, no real latency — sim deadman timings are ~200 ms optimistic because there is no
+Wi-Fi hop. A map built in simulation is a map of the simulation.
+
 ## Isaac Sim digital twin
 
 **Isaac Sim 5.1.0** (pip) at `~/isaac/env_isaaclab`, running on the RTX 5070 Ti (`sm_120` Blackwell —
