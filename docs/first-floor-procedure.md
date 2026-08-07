@@ -178,6 +178,15 @@ Systematic bias remains the subtler trap: 0.5 mm of it moved fitted `a` from 1.0
 *while leaving essentially zero residual*. A good-looking fit is not evidence, so the bias
 sweep is printed and folded into the envelope.
 
+**A few millimetres of systematic bias will wreck `a`, not `T_stop`.** Dry-running the
+whole protocol against a simulator with *known* values showed it: a speed-proportional
+measurement error is indistinguishable from dead time, so it lands in `T_stop` and is
+taken out of the quadratic term. Fixing one integration boundary moved the recovered
+deceleration from **0.54 to 1.14 m/s² against a truth of 1.5** — on identical data.
+
+That is why the calibration gate is strict: an error in `k` multiplies the *run-up*, which
+is far longer than the stop, and arrives as exactly this kind of bias.
+
 **Size against the conservative envelope, never the point estimate.** The envelope is the
 worst of three things plus a 100 mm margin:
 
