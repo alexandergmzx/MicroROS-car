@@ -355,9 +355,13 @@ to the 2D sim — plus `/odom_raw` 11.0 Hz, `/imu` 25.0 Hz with `orientation_cov
 **14.4 Hz against the 12 Hz contract**. `ROS2RtxLidarHelper` publishes every rotation
 buffered since the last render, and the sensor rotates on the **renderer's** clock at a
 fixed **72 Hz**, ignoring the `scanRateBaseHz = 12` authored on the prim and confirmed by
-readback. Measured: 1.2 scans/render at `rendering_dt` 1/60, 6.0 at 1/12 — exactly 5× for
-5×, so pinning `rendering_dt` makes it worse. Rendering at 10 Hz would land on 12 Hz but
-calibrates against an unexplained constant, so it is left visible instead.
+readback. Measured at two render steps, and both fit
+`messages/s = 72 × renders/s × rendering_dt` exactly: 14.4 Hz at `rendering_dt` 1/60,
+72.0 Hz at 1/12. Two hypotheses were tested and **eliminated** — `fullScan=True` changed
+the rate by nothing (its "point cloud type only" note is accurate, and each message
+carries 286/360 finite returns, so these are full revolutions rather than partials), and
+pinning `rendering_dt` made it six times worse. Rendering at 10 Hz would land on 12 Hz but
+encodes the unexplained 72 rather than fixing it, so it is left visible instead.
 
 **The RTX lidar has four traps, each of which looks like success.** All are handled in
 [`tools/build_arena.py`](tools/build_arena.py), and `--break-lidar` is the negative control:
