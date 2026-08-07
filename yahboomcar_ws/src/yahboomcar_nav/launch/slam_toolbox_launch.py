@@ -59,7 +59,20 @@ def generate_launch_description():
         executable='lifecycle_manager',
         name='lifecycle_manager_slam',
         output='screen',
-        parameters=[{'autostart': True, 'node_names': ['slam_toolbox']}],
+        parameters=[{
+            'autostart': True,
+            'node_names': ['slam_toolbox'],
+            # The default 4 s bond timeout is too tight here. slam_toolbox allocates a
+            # 40 MB stack and builds its correlation grids during configure, and on a
+            # loaded machine that overruns, giving:
+            #   "Server slam_toolbox was unable to be reached after 4.00s by bond"
+            #   "Failed to bring up all requested nodes. Aborting bringup."
+            # The node is fine; the manager simply gave up on it. Nothing retries, so
+            # SLAM sits inactive and silently produces no map -- the same end state as
+            # the lifecycle trap this manager was added to avoid.
+            'bond_timeout': 30.0,
+            'attempt_respawn_reconnection': True,
+        }],
     )
 
     rviz = Node(

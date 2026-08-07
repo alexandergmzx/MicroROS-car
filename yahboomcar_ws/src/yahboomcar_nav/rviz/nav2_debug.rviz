@@ -59,6 +59,9 @@ Visualization Manager:
         Reliability Policy: Best Effort
       Size (m): 0.03
       Style: Points
+      # A short trail makes the scan legible, and makes a map->odom correction obvious:
+      # the whole cloud steps at once rather than flickering.
+      Decay Time: 0.5
       Color: 255; 85; 0
       Color Transformer: FlatColor
 
@@ -125,7 +128,7 @@ Visualization Manager:
         Reliability Policy: Reliable
       Covariance:
         Value: false
-      Keep: 100
+      Keep: 30
       Shape:
         Color: 255; 255; 0
         Head Length: 0.05
@@ -139,9 +142,14 @@ Visualization Manager:
       Topic:
         Value: /odom_laser
         Reliability Policy: Reliable
+      # OFF on purpose. laser_odometry inflates its covariance along the direction the
+      # scan geometry does not constrain -- by 1/isotropy -- so in a poorly conditioned
+      # spot the ellipse grows to metres and hides the entire scene behind one blob.
+      # The covariance is still published and still used by the EKF; it is just not
+      # something to render on top of a 4 m room.
       Covariance:
-        Value: true
-      Keep: 100
+        Value: false
+      Keep: 30
       Shape:
         Color: 0; 255; 255
         Head Length: 0.05
