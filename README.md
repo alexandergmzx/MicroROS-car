@@ -130,12 +130,14 @@ no anisotropic friction), and yaw commands carry measured slip-compensation feed
 as real skid-steer firmware does. Full investigation trail in
 [`docs/handoff-audit.md`](docs/handoff-audit.md).
 
-⚠️ **`/scan`'s 12 Hz is CALIBRATED, not derived.** The RTX lidar emits a measured 72
-messages per second of *render* time and ignores the `scanRateBaseHz = 12` authored on its
-prim and confirmed by readback — nobody has explained that number. Rendering 10 times a
-second is what lands `/scan` on 12 Hz given it. The rate is right for a reason that is not
-understood, and it will drift if anything changes render timing, so
-`./tools/check_isaac_contract.py` before trusting any timing taken from an Isaac session.
+⚠️ **`/scan`'s rate is CALIBRATED, not derived — treat it as approximate until verified.**
+The RTX lidar emits a measured 72 messages per second of *render* time and ignores the
+`scanRateBaseHz = 12` authored on its prim — nobody has explained that number. The runner
+paces renders closed-loop against wall time to target 12 Hz, but an audit measured
+**14.1 Hz** under the earlier open-loop pacing while the runner's own log looked exact,
+so: the internal log prints an *estimate*, and only
+`./tools/check_isaac_contract.py` — an external subscriber — measures the real rate. Run
+it before trusting any timing (including SLAM behaviour) from an Isaac session.
 `--slip` is a 2D-simulator knob and is ignored here: Isaac has real contact physics.
 
 **Neither simulator can measure the robot.** No stopping distance, no odometry accuracy,
