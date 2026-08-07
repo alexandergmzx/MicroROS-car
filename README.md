@@ -70,7 +70,17 @@ Drive it yourself, with the same keys the Yahboom course PDFs teach —
 `u i o / j k l / m , .`, `q/z` for speed. This runs the **vendor's own**
 `yahboom_keyboard` node, unmodified; if the governor is up the keys are automatically
 routed through it (`/cmd_vel_raw`), exactly as `safe_teleop_launch.py` does on the real
-robot. Interactive — it reads your terminal — so the test suite cannot press its keys;
+robot. Before starting, it **silences any competing command source** (the patrol, Nav2)
+— two controllers interleave and the firmware model latches whichever command lands
+last, which reads as "the car keeps driving no matter what I press".
+
+Speed: the keyboard starts at 0.2 m/s and `q` raises it 10 % per press. **The governor
+then caps at 0.35 m/s** (the floor-safety value) — that is why a governed session feels
+slow. For a fast one: `simctl start --no-patrol --max-speed 1.0`, or bypass with
+`teleop --direct`. The simulated firmware accepts up to 1.0 m/s — the vendor keyboard's
+own limit, an **assumption**; the real top speed is unmeasured.
+
+Interactive — it reads your terminal — so the test suite cannot press its keys;
 verified instead by driving keys through a pty: `i` moved ground truth 0.798 m forward,
 `,` 0.297 m back, with the governor in the loop:
 
@@ -374,6 +384,10 @@ built yet:
 - **Obstacle avoider** — beyond the governor's stop/slow: actually going around.
 
 `./tools/simctl teleop` is the supported way to drive the simulator by hand meanwhile.
+
+Two five-minute hardware measurements would retire two assumptions the simulator
+currently makes: **weigh the car** (sim assumes 1.0 kg total; the URDF says 0.355) and
+**measure the elevated top speed** (sim assumes the vendor keyboard's 1.0 m/s).
 
 ---
 
