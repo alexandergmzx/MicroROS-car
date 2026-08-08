@@ -2,6 +2,12 @@
 
     ros2 launch yahboomcar_nav slam_toolbox_launch.py
     ros2 launch yahboomcar_nav slam_toolbox_launch.py rviz:=true
+    ros2 launch yahboomcar_nav slam_toolbox_launch.py rviz:=true rviz_cfg:=<path-to>/nav2_debug.rviz
+
+rviz:=true defaults to rviz/slam_debug.rviz -- this launch file never implies Nav2 is
+running, so the leaner view is the correct default. Pass rviz_cfg explicitly for the
+combined SLAM+Nav2 debug view (rviz/nav2_debug.rviz), e.g. when Nav2 is also running
+alongside this. See docs/slam-research/findings.md for why the two configs differ.
 
 Needs a robot -- real or simulated -- already publishing /scan and an odom -> base_footprint
 transform. Either of these provides that:
@@ -40,11 +46,12 @@ from launch_ros.actions import Node
 def generate_launch_description():
     nav_share = get_package_share_directory('yahboomcar_nav')
     params = os.path.join(nav_share, 'params', 'slam_toolbox.yaml')
-    rviz_cfg = os.path.join(nav_share, 'rviz', 'nav2_debug.rviz')
+    rviz_cfg = os.path.join(nav_share, 'rviz', 'slam_debug.rviz')
 
     args = [
         DeclareLaunchArgument('params_file', default_value=params),
         DeclareLaunchArgument('rviz', default_value='false'),
+        DeclareLaunchArgument('rviz_cfg', default_value=rviz_cfg),
     ]
 
     slam = Node(
@@ -80,7 +87,7 @@ def generate_launch_description():
 
     rviz = Node(
         package='rviz2', executable='rviz2', name='rviz2',
-        arguments=['-d', rviz_cfg],
+        arguments=['-d', LaunchConfiguration('rviz_cfg')],
         condition=IfCondition(LaunchConfiguration('rviz')),
     )
 

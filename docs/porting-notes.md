@@ -263,6 +263,8 @@ error is the loudest and the least useful.
 reads its parameters, logs its stack size, then never subscribes to `/scan` or publishes
 `/map`, with no error anywhere. `ros2 topic info /scan` showing zero subscribers is the
 tell. `slam_toolbox_launch.py` runs `nav2_lifecycle_manager` with `autostart` to drive it.
+(That gets the node running at all; whether its tuning actually produces a clean map is
+tracked separately — see [`slam-research/findings.md`](slam-research/findings.md).)
 
 **And the vendor's `map_gmapping_launch.py` cannot work at all**: it includes the
 `slam_gmapping` package, which was never ported past Humble. Left unmodified with a header

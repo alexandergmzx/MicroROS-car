@@ -91,3 +91,17 @@ slam_toolbox:
     debug_logging: false
     throttle_scans: 1
     enable_interactive_mode: false
+
+    # --- solver robustness against outlier constraints --------------------------------
+    # A different layer from the penalty block above: those tune how far the LOCAL
+    # correlative scan matcher may trust odometry per scan. This tunes the GLOBAL pose
+    # graph solver (Ceres), which re-optimizes the whole graph, including loop closures.
+    # Left at the stock default of None, one bad constraint -- a false loop closure, or
+    # one badly-slipped odometry link -- gets squared like every other residual and can
+    # drag the whole graph, not just its own edge.
+    # The maintainer names this robot's exact situation: "If you have an abnormal
+    # application or expect wheel slippage, I might recommend a HuberLoss function...
+    # a really good catch-all" -- and 92% wheel slip is measured on this robot (stand
+    # test, docs/sensor-fusion-research.md).
+    # https://github.com/SteveMacenski/slam_toolbox#configuration
+    ceres_loss_function: HuberLoss
